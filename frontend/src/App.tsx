@@ -22,6 +22,7 @@ export const App: React.FC = () => {
   const [interactionMode, setInteractionMode] = useState<'select' | 'orbit' | 'pan' | 'zoomwindow' | 'printwindow'>('select');
   const [measureResult, setMeasureResult] = useState<MeasureResult | null>(null);
   const [currentView, setCurrentView] = useState<'top' | 'bottom' | 'front' | 'back' | 'left' | 'right' | 'iso'>('iso');
+  const [isViewLocked, setIsViewLocked] = useState(false);
   const [currentFilePath, setCurrentFilePath] = useState<string | undefined>(undefined);
   const [isDragging, setIsDragging] = useState(false);
   const dragCounterRef = useRef(0);
@@ -222,6 +223,7 @@ export const App: React.FC = () => {
   };
 
   const handleToggleOrbit = () => {
+    if (isViewLocked) return;
     setInteractionMode((prev) => {
       const next = prev === 'orbit' ? 'select' : 'orbit';
       sceneManagerRef.current?.controls.setInteractionMode(next);
@@ -322,7 +324,7 @@ export const App: React.FC = () => {
     return url;
   };
 
-  // Sync default view dropdown & grid visibility when model changes
+  // Sync default view dropdown, grid visibility & 2D DWG view lock when model changes
   useEffect(() => {
     if (!modelData) return;
     const [sx, sy, sz] = modelData.bounds?.size || [0, 0, 0];
@@ -331,12 +333,35 @@ export const App: React.FC = () => {
     setIsGridOn(!is3DModel);
     if (!is3DModel && (modelData.format === 'dwg' || modelData.category === 'autocad')) {
       setCurrentView('front');
+      setIsViewLocked(true);
+      sceneManagerRef.current?.controls.setRotationLocked(true);
+      setInteractionMode((prev) => {
+        if (prev === 'orbit') {
+          sceneManagerRef.current?.controls.setInteractionMode('select');
+          return 'select';
+        }
+        return prev;
+      });
     } else {
       setCurrentView('iso');
+      setIsViewLocked(false);
+      sceneManagerRef.current?.controls.setRotationLocked(false);
     }
   }, [modelData]);
 
+  const handleToggleViewLock = () => {
+    setIsViewLocked((prev) => {
+      const next = !prev;
+      sceneManagerRef.current?.controls.setRotationLocked(next);
+      if (next) {
+        setInteractionMode((mode) => (mode === 'orbit' ? 'select' : mode));
+      }
+      return next;
+    });
+  };
+
   const handleSetView = (view: 'top' | 'bottom' | 'front' | 'back' | 'left' | 'right' | 'iso') => {
+    if (isViewLocked) return;
     setCurrentView(view);
     sceneManagerRef.current?.controls.setStandardView(view);
   };
@@ -383,6 +408,10 @@ export const App: React.FC = () => {
 
   const handleToggleLayer = (layerName: string, visible: boolean) => {
     sceneManagerRef.current?.setLayerVisibility(layerName, visible);
+  };
+
+  const handleChangeLayerColor = (layerName: string, hexColor: string) => {
+    sceneManagerRef.current?.setLayerColor(layerName, hexColor);
   };
 
   // Exports and Snapshot
@@ -491,6 +520,8 @@ export const App: React.FC = () => {
         onOpenExtensions={() => setIsExtensionModalOpen(true)}
         onOpenPrint={handleOpenPrint}
         onSetView={handleSetView}
+        onToggleViewLock={handleToggleViewLock}
+        isViewLocked={isViewLocked}
         isGridOn={isGridOn}
         isOrtho={isOrtho}
         is2DMode={is2DMode}
@@ -508,6 +539,7 @@ export const App: React.FC = () => {
           modelData={modelData}
           selectedObject={selectedObject}
           onToggleLayer={handleToggleLayer}
+          onChangeLayerColor={handleChangeLayerColor}
         />
 
         <div className="flex-1 relative">

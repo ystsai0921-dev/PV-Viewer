@@ -50,6 +50,7 @@ export class CadControls {
   private hasDraggedLeft = false;
   public interactionMode: 'select' | 'orbit' | 'pan' | 'zoomwindow' | 'printwindow' = 'select';
   public printRatioMode: 'free' | 'a_landscape' | 'a_portrait' = 'free';
+  public isRotationLocked = false;
 
   constructor(options: CadControlsOptions) {
     this.domElement = options.domElement;
@@ -198,10 +199,10 @@ export class CadControls {
     // Middle button navigation
     if (this.isMiddleDown) {
       e.preventDefault();
-      const isPanning = this.isShiftDown || e.shiftKey;
+      const isPanning = this.isShiftDown || e.shiftKey || this.isRotationLocked;
 
       if (isPanning) {
-        // Shift + Middle button: Pan (平移視角)
+        // Shift + Middle button (or Middle button while rotation is locked): Pan (平移視角)
         this.pan(deltaX, deltaY);
       } else {
         // Middle button: Orbit (旋轉視角)
@@ -348,7 +349,17 @@ export class CadControls {
     this.printRatioMode = ratio;
   }
 
+  public setRotationLocked(locked: boolean) {
+    this.isRotationLocked = locked;
+    if (locked && this.interactionMode === 'orbit') {
+      this.setInteractionMode('select');
+    }
+  }
+
   public setInteractionMode(mode: 'select' | 'orbit' | 'pan' | 'zoomwindow' | 'printwindow') {
+    if (mode === 'orbit' && this.isRotationLocked) {
+      return;
+    }
     this.interactionMode = mode;
     if (mode !== 'zoomwindow' && this.onZoomWindowChange) {
       this.onZoomWindowChange(null);
@@ -379,6 +390,7 @@ export class CadControls {
   };
 
   public orbit(deltaX: number, deltaY: number) {
+    if (this.isRotationLocked) return;
     const element = this.domElement;
     const angleX = -((2 * Math.PI * deltaX) / element.clientWidth) * this.rotateSpeed;
     const angleY = -((2 * Math.PI * deltaY) / element.clientHeight) * this.rotateSpeed;

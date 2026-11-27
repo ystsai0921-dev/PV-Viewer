@@ -5,11 +5,12 @@ import {
   Grid,
   Scissors,
   Wrench,
-  Camera,
   RotateCcw,
   Sun,
   Moon,
-  Printer
+  Printer,
+  Lock,
+  Unlock
 } from 'lucide-react';
 
 interface ToolbarProps {
@@ -28,6 +29,8 @@ interface ToolbarProps {
   onToggleTheme?: () => void;
   onOpenExtensions: () => void;
   onSetView: (view: 'top' | 'bottom' | 'front' | 'back' | 'left' | 'right' | 'iso') => void;
+  onToggleViewLock?: () => void;
+  isViewLocked?: boolean;
   isGridOn: boolean;
   isOrtho: boolean;
   is2DMode?: boolean;
@@ -55,6 +58,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onToggleTheme,
   onOpenExtensions,
   onSetView,
+  onToggleViewLock,
+  isViewLocked = false,
   isGridOn,
   isOrtho,
   is2DMode = false,
@@ -129,11 +134,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
         <div className="h-4 w-px bg-[var(--border-main)] mx-1" />
 
-        {/* View presets */}
+        {/* View presets + View Rotation Lock */}
         <select
-          className="px-2 py-1.5 rounded border border-[var(--border-main)] bg-[var(--toolbar-bg)] text-[var(--text-primary)] hover:border-[var(--border-hover)] focus:outline-none cursor-pointer"
+          className={`px-2 py-1.5 rounded border border-[var(--border-main)] bg-[var(--toolbar-bg)] text-[var(--text-primary)] hover:border-[var(--border-hover)] focus:outline-none ${
+            isViewLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+          }`}
           onChange={(e) => onSetView(e.target.value as any)}
           value={currentView}
+          disabled={isViewLocked}
+          title={isViewLocked ? '視角已鎖定，請先點擊右側鎖頭解鎖' : '切換標準視角'}
         >
           <option value="iso">等角視角 (ISO)</option>
           <option value="top">俯視圖 (Top)</option>
@@ -143,6 +152,20 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           <option value="left">左視圖 (Left)</option>
           <option value="right">右視圖 (Right)</option>
         </select>
+
+        <button
+          type="button"
+          className={`btn-toolbar !px-2 ${isViewLocked ? 'active' : ''}`}
+          title={
+            isViewLocked
+              ? '視角已鎖定（防止平面圖誤轉，中鍵拖曳自動平移；點擊解鎖）'
+              : '鎖定視角旋轉（防止誤轉）'
+          }
+          onClick={onToggleViewLock}
+          aria-label={isViewLocked ? '解鎖視角' : '鎖定視角'}
+        >
+          {isViewLocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
+        </button>
 
         <button
           className="btn-toolbar"
@@ -183,7 +206,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           onClick={onToggleCamera}
           disabled={is2DMode}
         >
-          <Camera className="w-4 h-4" />
+          <img src="/images/perspective.svg" alt="透視" className="toolbar-svg-icon w-4 h-4 object-contain" />
           <span>{isOrtho ? '正交' : '透視'}</span>
         </button>
 
@@ -200,8 +223,13 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
         <button
           className={`btn-toolbar ${interactionMode === 'orbit' ? 'active' : ''}`}
-          title="旋轉視角 (Orbit - 左鍵拖曳旋轉視角，對應無中鍵滑鼠，Esc 退出)"
+          title={
+            isViewLocked
+              ? '視角已鎖定，請先點擊視角旁的鎖頭解鎖後再旋轉'
+              : '旋轉視角 (Orbit - 左鍵拖曳旋轉視角，對應無中鍵滑鼠，Esc 退出)'
+          }
           onClick={onToggleOrbit}
+          disabled={isViewLocked}
         >
           <img src="/images/orbit.svg" alt="旋轉" className="toolbar-svg-icon w-4 h-4 object-contain" />
           <span>旋轉</span>

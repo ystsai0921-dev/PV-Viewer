@@ -1699,6 +1699,48 @@ export class CadSceneManager {
     }
   }
 
+  public setLayerColor(layerName: string, hexColor: string) {
+    const grp = this.layerGroups.get(layerName);
+    if (!grp) return;
+
+    const targetColor = new THREE.Color(hexColor || '#ffffff');
+    const isLight = this.currentTheme === 'light';
+    const isNearWhite = targetColor.r > 0.9 && targetColor.g > 0.9 && targetColor.b > 0.9;
+    const dispR = isLight && isNearWhite ? 0x0f / 255 : targetColor.r;
+    const dispG = isLight && isNearWhite ? 0x17 / 255 : targetColor.g;
+    const dispB = isLight && isNearWhite ? 0x2a / 255 : targetColor.b;
+
+    grp.traverse((obj) => {
+      if (obj.userData?.isBatchedLines || obj.userData?.isBatchedFaces || obj.userData?.isBatchedText) {
+        const geom = (obj as THREE.LineSegments | THREE.Mesh).geometry;
+        const colAttr = geom?.getAttribute('color') as THREE.BufferAttribute | undefined;
+        if (colAttr) {
+          const arr = colAttr.array as Float32Array;
+          const orig = (geom.userData.origColors as Float32Array | undefined) || new Float32Array(arr.length);
+          for (let i = 0; i < arr.length; i += 3) {
+            orig[i] = targetColor.r;
+            orig[i + 1] = targetColor.g;
+            orig[i + 2] = targetColor.b;
+            arr[i] = dispR;
+            arr[i + 1] = dispG;
+            arr[i + 2] = dispB;
+          }
+          geom.userData.origColors = orig;
+          colAttr.needsUpdate = true;
+        }
+        return;
+      }
+
+      if (obj.userData?.cadEntity?.type === 'OLE_IMAGE') return;
+      const mat = (obj as THREE.Mesh | THREE.Line).material as THREE.LineBasicMaterial | THREE.MeshBasicMaterial | THREE.MeshStandardMaterial | undefined;
+      if (!mat || Array.isArray(mat) || !mat.color) return;
+      obj.userData._origColorHex = targetColor.getHex();
+      mat.color.setRGB(dispR, dispG, dispB);
+    });
+
+    this.needsRender = true;
+  }
+
   public fitToModel(view?: 'top' | 'bottom' | 'front' | 'back' | 'left' | 'right' | 'iso') {
     const box = this.cachedModelBox ? this.cachedModelBox.clone() : new THREE.Box3().setFromObject(this.modelGroup);
     if (box.isEmpty()) {

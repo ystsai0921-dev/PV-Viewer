@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Layers,
   Info,
@@ -9,26 +9,46 @@ import {
   CheckCircle
 } from 'lucide-react';
 import type { CadModelData, SelectedCadObject } from '../types/cad';
+import { IndexColorPickerModal } from './IndexColorPickerModal';
 
 interface SidebarProps {
   modelData: CadModelData | null;
   selectedObject: SelectedCadObject | null;
   onToggleLayer: (layerName: string, visible: boolean) => void;
+  onChangeLayerColor?: (layerName: string, hexColor: string) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
   modelData,
   selectedObject,
-  onToggleLayer
+  onToggleLayer,
+  onChangeLayerColor
 }) => {
   const [activeTab, setActiveTab] = useState<'layers' | 'properties' | 'solidworks' | 'stats'>('layers');
   const [layerStates, setLayerStates] = useState<Record<string, boolean>>({});
+  const [layerColors, setLayerColors] = useState<Record<string, string>>({});
+  const [colorPickerTarget, setColorPickerTarget] = useState<{
+    name: string;
+    currentColor: string;
+    originalColor: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setLayerStates({});
+    setLayerColors({});
+    setColorPickerTarget(null);
+  }, [modelData]);
 
   const handleLayerClick = (name: string) => {
     const current = layerStates[name] !== undefined ? layerStates[name] : true;
     const next = !current;
     setLayerStates((prev) => ({ ...prev, [name]: next }));
     onToggleLayer(name, next);
+  };
+
+  const handleLayerColorSelect = (layerName: string, hexColor: string) => {
+    setLayerColors((prev) => ({ ...prev, [layerName]: hexColor }));
+    onChangeLayerColor?.(layerName, hexColor);
   };
 
   const isSolidWorks = modelData?.category === 'solidworks';
@@ -99,9 +119,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }`}
                   >
                     <div className="flex items-center gap-2 truncate">
-                      <span
-                        className="w-3 h-3 rounded-full border border-black/40 flex-shrink-0"
-                        style={{ backgroundColor: layer.color || '#fff' }}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setColorPickerTarget({
+                            name,
+                            currentColor: layerColors[name] || layer.color || '#ffffff',
+                            originalColor: layer.color || '#ffffff'
+                          })
+                        }
+                        title="點擊變更圖層顏色 (AutoCAD Index Color)"
+                        className="w-3.5 h-3.5 rounded-full border border-black/45 flex-shrink-0 cursor-pointer hover:scale-125 hover:ring-2 hover:ring-sky-400 transition-transform"
+                        style={{ backgroundColor: layerColors[name] || layer.color || '#ffffff' }}
                       />
                       <span className="font-mono truncate">{name}</span>
                     </div>
@@ -272,8 +301,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Bottom-left version indicator */}
       <div className="px-3 py-1.5 border-t border-[var(--border-main)] text-[11px] text-[var(--text-secondary)] flex items-center justify-between select-none shrink-0">
-        <span>v0.0</span>
+        <span>v0.1</span>
       </div>
+
+      {/* AutoCAD Index Color (ACI 1-255) Picker Modal */}
+      <IndexColorPickerModal
+        isOpen={Boolean(colorPickerTarget)}
+        layerName={colorPickerTarget?.name || ''}
+        currentColor={colorPickerTarget?.currentColor || '#ffffff'}
+        originalColor={colorPickerTarget?.originalColor || '#ffffff'}
+        onSelectColor={(hex) => {
+          if (colorPickerTarget) {
+            handleLayerColorSelect(colorPickerTarget.name, hex);
+          }
+        }}
+        onClose={() => setColorPickerTarget(null)}
+      />
     </aside>
   );
 };
