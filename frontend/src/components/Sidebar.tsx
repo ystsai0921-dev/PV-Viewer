@@ -1,0 +1,279 @@
+import React, { useState } from 'react';
+import {
+  Layers,
+  Info,
+  Eye,
+  EyeOff,
+  Boxes,
+  Activity,
+  CheckCircle
+} from 'lucide-react';
+import type { CadModelData, SelectedCadObject } from '../types/cad';
+
+interface SidebarProps {
+  modelData: CadModelData | null;
+  selectedObject: SelectedCadObject | null;
+  onToggleLayer: (layerName: string, visible: boolean) => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({
+  modelData,
+  selectedObject,
+  onToggleLayer
+}) => {
+  const [activeTab, setActiveTab] = useState<'layers' | 'properties' | 'solidworks' | 'stats'>('layers');
+  const [layerStates, setLayerStates] = useState<Record<string, boolean>>({});
+
+  const handleLayerClick = (name: string) => {
+    const current = layerStates[name] !== undefined ? layerStates[name] : true;
+    const next = !current;
+    setLayerStates((prev) => ({ ...prev, [name]: next }));
+    onToggleLayer(name, next);
+  };
+
+  const isSolidWorks = modelData?.category === 'solidworks';
+
+  return (
+    <aside className="cad-sidebar">
+      {/* Tab navigation */}
+      <div className="flex border-b border-slate-800 bg-slate-900/90 text-xs">
+        <button
+          className={`tab-btn ${activeTab === 'layers' ? 'active' : ''}`}
+          onClick={() => setActiveTab('layers')}
+        >
+          <Layers className="w-3.5 h-3.5" />
+          <span>圖層</span>
+          {modelData?.statistics?.layer_count && (
+            <span className="badge">{modelData.statistics.layer_count}</span>
+          )}
+        </button>
+
+        <button
+          className={`tab-btn ${activeTab === 'properties' ? 'active' : ''}`}
+          onClick={() => setActiveTab('properties')}
+        >
+          <Info className="w-3.5 h-3.5" />
+          <span>屬性</span>
+          {selectedObject && <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping" />}
+        </button>
+
+        {isSolidWorks && (
+          <button
+            className={`tab-btn ${activeTab === 'solidworks' ? 'active' : ''}`}
+            onClick={() => setActiveTab('solidworks')}
+          >
+            <Boxes className="w-3.5 h-3.5 text-blue-400" />
+            <span>SolidWorks</span>
+          </button>
+        )}
+
+        <button
+          className={`tab-btn ${activeTab === 'stats' ? 'active' : ''}`}
+          onClick={() => setActiveTab('stats')}
+        >
+          <Activity className="w-3.5 h-3.5" />
+          <span>統計</span>
+        </button>
+      </div>
+
+      {/* Tab Content */}
+      <div className="flex-1 overflow-y-auto p-3 text-xs text-slate-300">
+        {/* 1. Layers Tab */}
+        {activeTab === 'layers' && (
+          <div className="space-y-1">
+            <div className="text-slate-400 font-semibold mb-2 flex items-center justify-between">
+              <span>圖層清單 (CAD Layers)</span>
+              <span className="text-[10px] text-slate-500">點擊切換顯示</span>
+            </div>
+
+            {modelData && Object.keys(modelData.layers || {}).length > 0 ? (
+              Object.entries(modelData.layers).map(([name, layer]) => {
+                const isVisible = layerStates[name] !== undefined ? layerStates[name] : true;
+                return (
+                  <div
+                    key={name}
+                    className={`flex items-center justify-between p-2 rounded border transition-colors ${
+                      isVisible
+                        ? 'bg-[var(--toolbar-bg)] border-[var(--border-main)] text-[var(--text-primary)] hover:bg-[var(--btn-hover-bg)]'
+                        : 'bg-[var(--surface-recessed)] border-[var(--border-main)] text-[var(--text-secondary)] opacity-70'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <span
+                        className="w-3 h-3 rounded-full border border-black/40 flex-shrink-0"
+                        style={{ backgroundColor: layer.color || '#fff' }}
+                      />
+                      <span className="font-mono truncate">{name}</span>
+                    </div>
+
+                    <button
+                      className="text-slate-400 hover:text-white p-1"
+                      onClick={() => handleLayerClick(name)}
+                      title={isVisible ? '隱藏此圖層' : '顯示此圖層'}
+                    >
+                      {isVisible ? <Eye className="w-3.5 h-3.5 text-[var(--accent)]" /> : <EyeOff className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="text-center py-8 text-slate-500">
+                尚未載入圖檔或無圖層資訊
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 2. Properties Tab */}
+        {activeTab === 'properties' && (
+          <div>
+            <div className="text-slate-400 font-semibold mb-2">選取物件屬性</div>
+            {selectedObject ? (
+              <div className="space-y-2 bg-slate-800/90 p-3 rounded border border-cyan-800/60 shadow-lg shadow-cyan-950/20">
+                <div className="flex items-center justify-between border-b border-slate-700 pb-1.5">
+                  <span className="text-cyan-300 font-bold uppercase">{selectedObject.type}</span>
+                  <span className="font-mono text-[10px] text-slate-400">{selectedObject.id}</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <span className="text-slate-500 block">所屬圖層</span>
+                    <span className="font-mono text-slate-200">{selectedObject.layer}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">顯示顏色</span>
+                    <div className="flex items-center gap-1.5 font-mono">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full border border-black/40 inline-block"
+                        style={{ backgroundColor: selectedObject.color }}
+                      />
+                      <span>{selectedObject.color}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {selectedObject.position && (
+                  <div className="pt-2 border-t border-slate-700/60">
+                    <span className="text-slate-500 block mb-1">點擊世界座標 (X, Y, Z)</span>
+                    <div className="font-mono bg-slate-900 px-2 py-1 rounded text-[11px] text-cyan-400">
+                      X: {selectedObject.position[0].toFixed(2)}, Y: {selectedObject.position[1].toFixed(2)}, Z: {selectedObject.position[2].toFixed(2)}
+                    </div>
+                  </div>
+                )}
+
+                {selectedObject.dimensions?.radius !== undefined && (
+                  <div className="pt-1">
+                    <span className="text-slate-500 block">幾何半徑 (Radius)</span>
+                    <span className="font-mono text-emerald-400 font-bold">
+                      R = {selectedObject.dimensions.radius.toFixed(2)} mm
+                    </span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="p-4 text-center text-slate-500 border border-dashed border-slate-800 rounded">
+                滑鼠<kbd className="kbd text-cyan-400 mx-1">左鍵</kbd>點選 3D 視窗中的圖元以檢視詳細尺寸與屬性。
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 3. SolidWorks Tab */}
+        {activeTab === 'solidworks' && (
+          <div className="space-y-3">
+            <div className="text-slate-400 font-semibold">SolidWorks 檔案規格</div>
+            {modelData?.solidworksData && (
+              <div className="space-y-2">
+                <div className="bg-slate-800/80 p-2.5 rounded border border-slate-700">
+                  <span className="text-slate-400 block text-[10px]">檔案格式</span>
+                  <span className="text-blue-300 font-bold">{modelData.solidworksData.format_description}</span>
+                </div>
+
+                <div className="bg-slate-800/80 p-2.5 rounded border border-slate-700 space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">OLE 複合文檔:</span>
+                    <span className="text-emerald-400 flex items-center gap-1">
+                      <CheckCircle className="w-3 h-3" /> 有效
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">內嵌 3D 網格:</span>
+                    <span className={modelData.solidworksData.mesh_available ? 'text-emerald-400' : 'text-amber-400'}>
+                      {modelData.solidworksData.mesh_available ? '已抽取並呈現' : '無內嵌顯示網格'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Metadata */}
+                <div className="bg-slate-800/80 p-2.5 rounded border border-slate-700 space-y-1 font-mono text-[11px]">
+                  <span className="text-slate-400 block font-sans text-xs font-semibold mb-1">文件資訊</span>
+                  <div>作者: {modelData.solidworksData.metadata.author || '未指定'}</div>
+                  <div>最後儲存者: {modelData.solidworksData.metadata.last_saved_by || '未指定'}</div>
+                  <div>建立時間: {modelData.solidworksData.metadata.create_time || 'N/A'}</div>
+                </div>
+
+                {/* Stream Hierarchy */}
+                {modelData.solidworksData.metadata.streams && (
+                  <div className="bg-slate-800/80 p-2.5 rounded border border-slate-700">
+                    <span className="text-slate-400 block text-xs font-semibold mb-1">
+                      OLE 內部資料流 ({modelData.solidworksData.metadata.streams.length})
+                    </span>
+                    <div className="max-h-40 overflow-y-auto space-y-1 font-mono text-[10px] text-slate-400">
+                      {modelData.solidworksData.metadata.streams.map((s, i) => (
+                        <div key={i} className="truncate hover:text-cyan-300">
+                          • {s}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 4. Statistics Tab */}
+        {activeTab === 'stats' && (
+          <div className="space-y-2">
+            <div className="text-slate-400 font-semibold mb-2">模型幾何統計</div>
+            {modelData ? (
+              <div className="grid grid-cols-2 gap-2">
+                <div className="stat-card">
+                  <span className="stat-label">線段 (Lines)</span>
+                  <span className="stat-value">{modelData.statistics.line_count || 0}</span>
+                </div>
+                <div className="stat-card">
+                  <span className="stat-label">圓形 (Circles)</span>
+                  <span className="stat-value">{modelData.statistics.circle_count || 0}</span>
+                </div>
+                <div className="stat-card">
+                  <span className="stat-label">圓弧 (Arcs)</span>
+                  <span className="stat-value">{modelData.statistics.arc_count || 0}</span>
+                </div>
+                <div className="stat-card">
+                  <span className="stat-label">多段線 (Polylines)</span>
+                  <span className="stat-value">{modelData.statistics.polyline_count || 0}</span>
+                </div>
+                <div className="stat-card">
+                  <span className="stat-label">3D面 (Faces)</span>
+                  <span className="stat-value">{modelData.statistics.face3d_count || 0}</span>
+                </div>
+                <div className="stat-card">
+                  <span className="stat-label">文字 (Texts)</span>
+                  <span className="stat-value">{modelData.statistics.text_count || 0}</span>
+                </div>
+              </div>
+            ) : (
+              <div className="text-center py-6 text-slate-500">尚無統計數據</div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Bottom-left version indicator */}
+      <div className="px-3 py-1.5 border-t border-[var(--border-main)] text-[11px] text-[var(--text-secondary)] flex items-center justify-between select-none shrink-0">
+        <span>v0.0</span>
+      </div>
+    </aside>
+  );
+};

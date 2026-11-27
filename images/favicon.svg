@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#102640" />
+      <stop offset="100%" stop-color="#060e18" />
+    </linearGradient>
+    <linearGradient id="skyGrad" x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="20" y1="14" x2="44" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#f59e0b" />
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded Light Blue Badge (#ADDBE6) -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#ADDBE6" stroke="#1f487a" stroke-width="2.5" />
+
+  <!-- Subtle CAD Grid Lines -->
+  <path d="M16 12V52 M32 12V52 M48 12V52 M12 16H52 M12 32H52 M12 48H52" stroke="#17365c" stroke-width="0.9" opacity="0.25" />
+
+  <!-- Isometric 3D CAD Cube / Sheet -->
+  <polygon points="32,12 50,22 50,42 32,52 14,42 14,22" fill="#0d1f35" fill-opacity="0.85" stroke="url(#skyGrad)" stroke-width="2.4" stroke-linejoin="round" />
+
+  <!-- Inner Isometric Edges & Solar-Grid Facet -->
+  <path d="M14 22 L32 32 L50 22 M32 32 L32 52" stroke="url(#skyGrad)" stroke-width="2.2" stroke-linejoin="round" />
+
+  <!-- Top PV / Blueprint Highlight -->
+  <polygon points="32,16 45,23.5 32,30 19,23.5" fill="url(#goldGrad)" fill-opacity="0.22" stroke="#fbbf24" stroke-width="1.3" stroke-linejoin="round" />
+
+  <!-- Precision Vertex Nodes -->
+  <circle cx="32" cy="32" r="2.6" fill="#fbbf24" />
+  <circle cx="32" cy="12" r="2" fill="#38bdf8" />
+  <circle cx="50" cy="22" r="2" fill="#38bdf8" />
+  <circle cx="14" cy="22" r="2" fill="#38bdf8" />
+</svg>

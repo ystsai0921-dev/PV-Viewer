@@ -1,0 +1,26 @@
+# Dependencies & virtual environments
+node_modules/
+backend/.venv/
+.venv/
+
+# Build & cache outputs
+frontend/dist/
+dist/
+backend/.cache/
+**/__pycache__/
+*.pyc
+*.pyo
+*.log
+
+# Local test / debug artifacts & third-party binaries
+backend/test_response.json
+backend/tools/test_user.dxf
+backend/tools/libredwg/
+
+# Local CAD sample files (client drawings / large binaries)
+samples/
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/
