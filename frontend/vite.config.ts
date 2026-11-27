@@ -4,7 +4,8 @@ import tailwindcss from '@tailwindcss/vite';
 import fs from 'fs';
 import path from 'path';
 
-const rootImagesDir = path.resolve(__dirname, '../images');
+const configDir = import.meta.dirname;
+const rootImagesDir = path.resolve(configDir, '../images');
 
 const MIME_TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
@@ -33,7 +34,7 @@ function serveRootImagesPlugin(): Plugin {
       });
     },
     writeBundle(options) {
-      const outDir = options.dir ? path.resolve(options.dir) : path.resolve(__dirname, 'dist');
+      const outDir = options.dir ? path.resolve(options.dir) : path.resolve(configDir, 'dist');
       const targetImages = path.join(outDir, 'images');
       if (fs.existsSync(rootImagesDir)) {
         fs.mkdirSync(targetImages, { recursive: true });
