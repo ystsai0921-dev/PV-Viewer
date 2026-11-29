@@ -221,9 +221,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <div className="bg-slate-800/80 p-2.5 rounded border border-slate-700 space-y-1">
                   <div className="flex justify-between">
                     <span className="text-slate-400">OLE 複合文檔:</span>
-                    <span className="text-emerald-400 flex items-center gap-1">
-                      <CheckCircle className="w-3 h-3" /> 有效
-                    </span>
+                    {modelData.solidworksData.is_valid_ole ? (
+                      <span className="text-emerald-400 flex items-center gap-1">
+                        <CheckCircle className="w-3 h-3" /> 有效
+                      </span>
+                    ) : (
+                      <span className="text-amber-400">
+                        {modelData.solidworksData.is_sw_2015_plus ? 'SW 2015+ 專有容器' : '非 OLE2 格式'}
+                      </span>
+                    )}
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">內嵌 3D 網格:</span>
@@ -301,7 +307,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Bottom-left version indicator */}
       <div className="px-3 py-1.5 border-t border-[var(--border-main)] text-[11px] text-[var(--text-secondary)] flex items-center justify-between select-none shrink-0">
-        <span>v0.1</span>
+        <span>v1.0</span>
       </div>
 
       {/* AutoCAD Index Color (ACI 1-255) Picker Modal */}

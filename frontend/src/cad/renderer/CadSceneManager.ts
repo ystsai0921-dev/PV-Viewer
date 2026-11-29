@@ -937,80 +937,180 @@ export class CadSceneManager {
       this.modelGroup.add(swMesh);
     }
 
-    // 9. Render 3D CAD & Mesh (STEP / GLB / GLTF / STL)
-    if (data.mesh3dData?.data_b64) {
-      const binStr = atob(data.mesh3dData.data_b64);
-      const bytes = new Uint8Array(binStr.length);
-      for (let i = 0; i < binStr.length; i++) {
-        bytes[i] = binStr.charCodeAt(i);
-      }
-      const buffer = bytes.buffer;
+    // 9. Render 3D CAD & Mesh (STEP / IGES via OpenCASCADE WASM, GLB / GLTF / STL direct)
+    if (data.mesh3dData) {
+      const m3d = data.mesh3dData;
 
-      if (data.mesh3dData.mesh_format === 'stl') {
-        const stlLoader = new STLLoader();
-        const geom = stlLoader.parse(buffer);
-        geom.computeVertexNormals();
-        const mat = new THREE.MeshStandardMaterial({
-          color: 0x94b8d8,
-          roughness: 0.35,
-          metalness: 0.25,
-          side: THREE.DoubleSide,
-          clippingPlanes: this.clippingEnabled ? [this.clippingPlane] : []
-        });
-        const stlMesh = new THREE.Mesh(geom, mat);
-        stlMesh.userData.cadEntity = {
-          id: 'stl_mesh',
-          type: 'SOLID_MESH',
-          layer: data.filename,
-          color: '#94b8d8',
-          userData: data.statistics
-        };
-        this.addToLayer(data.filename, stlMesh);
-      } else {
-        const gltfLoader = new GLTFLoader();
-        gltfLoader.parse(
-          buffer,
-          '',
-          (gltf) => {
-            let partIdx = 0;
-            gltf.scene.traverse((child) => {
-              if ((child as THREE.Mesh).isMesh) {
-                const m = child as THREE.Mesh;
-                partIdx++;
-                const layerKey = m.name || data.filename;
-                if (m.material) {
-                  const mats = Array.isArray(m.material) ? m.material : [m.material];
-                  mats.forEach((mt) => {
-                    mt.side = THREE.DoubleSide;
-                    mt.clippingPlanes = this.clippingEnabled ? [this.clippingPlane] : [];
-                  });
-                }
-                m.userData.cadEntity = {
-                  id: m.name || `part_${partIdx}`,
-                  type: 'SOLID_MESH',
-                  layer: layerKey,
-                  color: '#38bdf8',
-                  userData: { partName: m.name || `Part ${partIdx}` }
-                };
-              }
-            });
-            this.modelGroup.add(gltf.scene);
-            this.snapPoints = [];
-            this.snapPointsDirty = true;
-            const loadedBox = new THREE.Box3().setFromObject(this.modelGroup);
-            this.cachedModelBox = loadedBox.clone();
-            this.updateGrid(loadedBox);
-            // Hide grid by default for 3D models
-            this.helpersGroup.visible = false;
-            this.initialView = 'iso';
-            this.fitToModel('iso');
-            this.needsRender = true;
-          },
-          (err) => {
-            console.error('GLTFLoader parse error:', err);
+      if (m3d.mesh_format === 'occt' && m3d.occtMeshes && m3d.occtMeshes.length > 0) {
+        m3d.occtMeshes.forEach((om, idx) => {
+          const geom = new THREE.BufferGeometry();
+          const posArr = om.positions instanceof Float32Array ? om.positions : new Float32Array(om.positions);
+          geom.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+          if (om.normals && om.normals.length === posArr.length) {
+            const normArr = om.normals instanceof Float32Array ? om.normals : new Float32Array(om.normals);
+            geom.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+          } else {
+            geom.computeVertexNormals();
           }
-        );
-        return; // Async GLTF callback handles grid & fitToModel
+          if (om.indices && om.indices.length > 0) {
+            const idxArr = om.indices instanceof Uint32Array ? om.indices : new Uint32Array(om.indices);
+            geom.setIndex(new THREE.BufferAttribute(idxArr, 1));
+          }
+
+          const baseColor = om.color && om.color.length >= 3
+            ? new THREE.Color(om.color[0], om.color[1], om.color[2])
+            : new THREE.Color(0x94b8d8);
+          const hexColor = `#${baseColor.getHexString()}`;
+
+          const clip = this.clippingEnabled ? [this.clippingPlane] : [];
+          let material: THREE.Material | THREE.Material[];
+          const coloredFaces = (om.brep_faces || []).filter((bf) => bf.color && bf.color.length >= 3);
+
+          if (coloredFaces.length > 0 && om.indices && om.indices.length > 0) {
+            const defaultMat = new THREE.MeshStandardMaterial({
+              color: baseColor,
+              roughness: 0.35,
+              metalness: 0.25,
+              side: THREE.DoubleSide,
+              clippingPlanes: clip
+            });
+            const mats: THREE.MeshStandardMaterial[] = [defaultMat];
+            const colorToMatIdx = new Map<string, number>();
+            const triCount = Math.floor(om.indices.length / 3);
+            const triMat = new Int32Array(triCount);
+
+            for (const bf of coloredFaces) {
+              const c = bf.color!;
+              const key = `${c[0].toFixed(3)},${c[1].toFixed(3)},${c[2].toFixed(3)}`;
+              let mi = colorToMatIdx.get(key);
+              if (mi === undefined) {
+                mi = mats.length;
+                colorToMatIdx.set(key, mi);
+                mats.push(
+                  new THREE.MeshStandardMaterial({
+                    color: new THREE.Color(c[0], c[1], c[2]),
+                    roughness: 0.35,
+                    metalness: 0.25,
+                    side: THREE.DoubleSide,
+                    clippingPlanes: clip
+                  })
+                );
+              }
+              const startT = Math.max(0, bf.first);
+              const endT = Math.min(triCount - 1, bf.last);
+              for (let t = startT; t <= endT; t++) triMat[t] = mi;
+            }
+
+            // Group contiguous triangles sharing the same material index
+            let runStart = 0;
+            for (let t = 1; t <= triCount; t++) {
+              if (t === triCount || triMat[t] !== triMat[runStart]) {
+                geom.addGroup(runStart * 3, (t - runStart) * 3, triMat[runStart]);
+                runStart = t;
+              }
+            }
+            material = mats;
+          } else {
+            material = new THREE.MeshStandardMaterial({
+              color: baseColor,
+              roughness: 0.35,
+              metalness: 0.25,
+              side: THREE.DoubleSide,
+              clippingPlanes: clip
+            });
+          }
+
+          const partName = om.name || `Part_${idx + 1}`;
+          const mesh = new THREE.Mesh(geom, material);
+          mesh.name = partName;
+          mesh.userData.cadEntity = {
+            id: partName,
+            type: 'SOLID_MESH',
+            layer: partName,
+            color: hexColor,
+            userData: { partName, vertices: Math.floor(posArr.length / 3) }
+          };
+          this.addToLayer(partName, mesh);
+        });
+      } else {
+        let buffer: ArrayBuffer | null = m3d.buffer || null;
+        if (!buffer && m3d.data_b64) {
+          const binStr = atob(m3d.data_b64);
+          const bytes = new Uint8Array(binStr.length);
+          for (let i = 0; i < binStr.length; i++) {
+            bytes[i] = binStr.charCodeAt(i);
+          }
+          buffer = bytes.buffer;
+        }
+
+        if (buffer) {
+          if (m3d.mesh_format === 'stl') {
+            const stlLoader = new STLLoader();
+            const geom = stlLoader.parse(buffer);
+            geom.computeVertexNormals();
+            const mat = new THREE.MeshStandardMaterial({
+              color: 0x94b8d8,
+              roughness: 0.35,
+              metalness: 0.25,
+              side: THREE.DoubleSide,
+              clippingPlanes: this.clippingEnabled ? [this.clippingPlane] : []
+            });
+            const stlMesh = new THREE.Mesh(geom, mat);
+            stlMesh.userData.cadEntity = {
+              id: 'stl_mesh',
+              type: 'SOLID_MESH',
+              layer: data.filename,
+              color: '#94b8d8',
+              userData: data.statistics
+            };
+            this.addToLayer(data.filename, stlMesh);
+          } else {
+            const gltfLoader = new GLTFLoader();
+            gltfLoader.parse(
+              buffer,
+              '',
+              (gltf) => {
+                let partIdx = 0;
+                gltf.scene.traverse((child) => {
+                  if ((child as THREE.Mesh).isMesh) {
+                    const m = child as THREE.Mesh;
+                    partIdx++;
+                    const layerKey = m.name || data.filename;
+                    if (m.material) {
+                      const mats = Array.isArray(m.material) ? m.material : [m.material];
+                      mats.forEach((mt) => {
+                        mt.side = THREE.DoubleSide;
+                        mt.clippingPlanes = this.clippingEnabled ? [this.clippingPlane] : [];
+                      });
+                    }
+                    m.userData.cadEntity = {
+                      id: m.name || `part_${partIdx}`,
+                      type: 'SOLID_MESH',
+                      layer: layerKey,
+                      color: '#38bdf8',
+                      userData: { partName: m.name || `Part ${partIdx}` }
+                    };
+                  }
+                });
+                this.modelGroup.add(gltf.scene);
+                this.snapPoints = [];
+                this.snapPointsDirty = true;
+                const loadedBox = new THREE.Box3().setFromObject(this.modelGroup);
+                this.cachedModelBox = loadedBox.clone();
+                this.updateGrid(loadedBox);
+                // Hide grid by default for 3D models
+                this.helpersGroup.visible = false;
+                this.initialView = 'iso';
+                this.fitToModel('iso');
+                this.needsRender = true;
+              },
+              (err) => {
+                console.error('GLTFLoader parse error:', err);
+              }
+            );
+            return; // Async GLTF callback handles grid & fitToModel
+          }
+        }
       }
     }
 
@@ -1732,10 +1832,20 @@ export class CadSceneManager {
       }
 
       if (obj.userData?.cadEntity?.type === 'OLE_IMAGE') return;
-      const mat = (obj as THREE.Mesh | THREE.Line).material as THREE.LineBasicMaterial | THREE.MeshBasicMaterial | THREE.MeshStandardMaterial | undefined;
-      if (!mat || Array.isArray(mat) || !mat.color) return;
+      const mat = (obj as THREE.Mesh | THREE.Line).material as
+        | THREE.LineBasicMaterial
+        | THREE.MeshBasicMaterial
+        | THREE.MeshStandardMaterial
+        | (THREE.LineBasicMaterial | THREE.MeshBasicMaterial | THREE.MeshStandardMaterial)[]
+        | undefined;
+      if (!mat) return;
       obj.userData._origColorHex = targetColor.getHex();
-      mat.color.setRGB(dispR, dispG, dispB);
+      const mats = Array.isArray(mat) ? mat : [mat];
+      for (const m of mats) {
+        if (m && 'color' in m && m.color) {
+          m.color.setRGB(dispR, dispG, dispB);
+        }
+      }
     });
 
     this.needsRender = true;

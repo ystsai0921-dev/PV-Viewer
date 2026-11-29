@@ -199,9 +199,67 @@ export const Viewport: React.FC<ViewportProps> = ({
               </div>
             </div>
 
+            {modelData.solidworksData?.preview_url && (
+              <div className="rounded-lg border border-[#17365c] bg-black/30 p-2 flex justify-center">
+                <img
+                  src={modelData.solidworksData.preview_url}
+                  alt="SolidWorks 內嵌預覽圖"
+                  className="max-h-56 object-contain rounded"
+                />
+              </div>
+            )}
+
             {modelData.solidworksData?.notice && (
               <div className="text-[12px] text-amber-200/90 bg-amber-950/40 border border-amber-700/50 rounded-lg p-3 leading-relaxed">
                 {modelData.solidworksData.notice}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* DWF / DWFx Package Info Card */}
+      {modelData?.category === 'autocad_package' && modelData.dwfData && !isLoading && (
+        <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none p-6">
+          <div className="bg-[#0a1626]/92 border border-[#1f487a] px-7 py-6 rounded-2xl backdrop-blur-md max-w-lg w-full shadow-2xl space-y-3 pointer-events-auto">
+            <div className="flex items-center justify-between border-b border-[#17365c] pb-2.5">
+              <span className="text-[15px] text-sky-400 tracking-wide">
+                Autodesk DWF / DWFx 封裝圖檔
+              </span>
+              <span className="text-[11px] px-2 py-0.5 rounded bg-[#102640] border border-[#17365c] text-slate-300">
+                .{modelData.format?.toUpperCase()}
+              </span>
+            </div>
+
+            <div className="space-y-1.5 text-[12px] text-slate-300">
+              <div><span className="text-slate-400">檔案名稱：</span>{modelData.filename}</div>
+              <div>
+                <span className="text-slate-400">封裝結構：</span>
+                {modelData.dwfData.is_valid_container
+                  ? `有效 ZIP/XPS 容器（共 ${modelData.dwfData.files_in_package ?? 0} 個內部檔案）`
+                  : '無法識別容器結構'}
+              </div>
+              <div>
+                <span className="text-slate-400">圖紙數量：</span>
+                {modelData.dwfData.sheet_count} 頁{modelData.dwfData.has_3d_model ? '（包含 3D 串流）' : ''}
+              </div>
+            </div>
+
+            {modelData.dwfData.preview_url && (
+              <div className="rounded-lg border border-[#17365c] bg-black/30 p-2 flex justify-center">
+                <img
+                  src={modelData.dwfData.preview_url}
+                  alt="DWF 縮圖預覽"
+                  className="max-h-56 object-contain rounded"
+                />
+              </div>
+            )}
+
+            {modelData.dwfData.sheets.length > 0 && (
+              <div className="max-h-32 overflow-y-auto bg-slate-950/60 border border-[#17365c] rounded p-2 font-mono text-[11px] text-slate-400 space-y-0.5">
+                {modelData.dwfData.sheets.map((s, idx) => (
+                  <div key={idx} className="truncate">• {s}</div>
+                ))}
               </div>
             )}
           </div>

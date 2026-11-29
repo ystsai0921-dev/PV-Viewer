@@ -7,8 +7,8 @@ import { ExtensionModal } from './components/ExtensionModal';
 import { PrintModal, type PrintRatioMode } from './components/PrintModal';
 import { CadSceneManager } from './cad/renderer/CadSceneManager';
 import type { MeasureResult } from './cad/renderer/CadSceneManager';
-import type { CadModelData, SelectedCadObject, SupportedCadFormat } from './types/cad';
-import { parseDxfClientSide } from './cad/parsers/clientDxfParser';
+import type { CadModelData, SelectedCadObject } from './types/cad';
+import { parseCadFileClientSide } from './cad/parsers/cadParserRouter';
 
 export const App: React.FC = () => {
   const [modelData, setModelData] = useState<CadModelData | null>(null);
@@ -51,110 +51,16 @@ export const App: React.FC = () => {
 
   const sceneManagerRef = useRef<CadSceneManager | null>(null);
 
-  const applyParsedResult = (result: any, fileName: string, ext: SupportedCadFormat) => {
-    if (result.category === 'solidworks') {
-      const sw = result.data;
-      setModelData({
-        filename: fileName,
-        format: ext,
-        category: 'solidworks',
-        layers: {
-          SolidWorks_Part: {
-            name: 'SolidWorks_Part',
-            color: '#8fa8c0',
-            is_on: true,
-            is_locked: false
-          }
-        },
-        bounds: {
-          min: [-50, -50, -50],
-          max: [50, 50, 50],
-          center: [0, 0, 0],
-          size: [100, 100, 100]
-        },
-        statistics: { layer_count: 1 },
-        entities: {},
-        solidworksData: sw
-      });
-    } else if (result.data) {
-      if (result.data.error) {
-        alert(`圖檔解析提示: ${result.data.error}`);
-        return;
-      }
-      setModelData({
-        filename: fileName,
-        format: ext,
-        category: result.category,
-        layers: result.data.layers || {},
-        bounds: result.data.bounds || { min: [-50, -50, 0], max: [50, 50, 0], center: [0, 0, 0], size: [100, 100, 0] },
-        statistics: result.data.statistics || {},
-        entities: result.data.entities || {},
-        ...result.data
-      });
-    }
-  };
-
-  const handleNativeOpenDialog = async (): Promise<boolean> => {
-    setIsLoading(true);
-    try {
-      const res = await fetch('http://localhost:8000/api/open-dialog', { method: 'POST' });
-      const result = await res.json();
-      if (result.cancelled) {
-        setIsLoading(false);
-        return true;
-      }
-      if (res.ok && result.success) {
-        const fullPath: string = result.file_path || '';
-        const fileName = fullPath.split(/[\\/]/).pop() || 'unknown';
-        const ext = (fileName.split('.').pop()?.toLowerCase() || result.format) as SupportedCadFormat;
-        setCurrentFilePath(fullPath || fileName);
-        applyParsedResult(result, fileName, ext);
-      } else {
-        alert(result.message || result.detail || '檔案解析失敗');
-      }
-      setIsLoading(false);
-      return true;
-    } catch {
-      setIsLoading(false);
-      return false; // Fallback to browser file input if backend is unavailable
-    }
-  };
-
   const handleOpenFile = async (file: File) => {
     setIsLoading(true);
     const fullPath = (file as unknown as { path?: string }).path || file.webkitRelativePath || file.name;
     setCurrentFilePath(fullPath);
-    const ext = file.name.split('.').pop()?.toLowerCase() as SupportedCadFormat;
-
-    // Send file to Python backend parser (/api/parse) first for full geometry fidelity & caching
-    const formData = new FormData();
-    formData.append('file', file);
 
     try {
-      const res = await fetch('http://localhost:8000/api/parse', {
-        method: 'POST',
-        body: formData
-      });
-      const result = await res.json();
-
-      if (res.ok && result.success) {
-        applyParsedResult(result, file.name, ext);
-      } else {
-        alert(result.message || result.detail || '檔案解析失敗');
-      }
+      const parsed = await parseCadFileClientSide(file);
+      setModelData(parsed);
     } catch (err) {
-      // Offline fallback: client-side DXF parsing when backend is unavailable
-      if (ext === 'dxf') {
-        try {
-          const text = await file.text();
-          const parsed = parseDxfClientSide(text, file.name);
-          setModelData(parsed);
-          return;
-        } catch {
-          // Fall through to alert below
-        }
-      }
-      alert(`無法連線至後端解析服務: ${err instanceof Error ? err.message : String(err)}。請確認後端 Python 服務已啟動。`);
+      alert(`圖檔解析失敗: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setIsLoading(false);
     }
@@ -506,7 +412,6 @@ export const App: React.FC = () => {
       {/* Top Toolbar */}
       <Toolbar
         onOpenFile={handleOpenFile}
-        onOpenNativeDialog={handleNativeOpenDialog}
         onFitView={handleFitView}
         onResetView={handleResetView}
         onToggleGrid={handleToggleGrid}

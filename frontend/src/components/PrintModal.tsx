@@ -96,30 +96,46 @@ export const PrintModal: React.FC<PrintModalProps> = ({
     if (!previewUrl) return;
     setIsExporting(true);
     try {
-      const orientation =
-        ratioMode === 'a_landscape' ? 'landscape' : ratioMode === 'a_portrait' ? 'portrait' : 'auto';
-      const res = await fetch('http://localhost:8000/api/export-pdf', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          image_data_url: previewUrl,
-          paper_size: paperSize,
-          orientation,
-          filename: `${baseName}.pdf`
-        })
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('無法載入截圖影像'));
+        el.src = previewUrl;
       });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        alert(err.detail || 'PDF 轉換失敗');
-        return;
-      }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${baseName}.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
+
+      const resolvedOrientation: 'landscape' | 'portrait' =
+        ratioMode === 'a_landscape'
+          ? 'landscape'
+          : ratioMode === 'a_portrait'
+            ? 'portrait'
+            : img.naturalWidth >= img.naturalHeight
+              ? 'landscape'
+              : 'portrait';
+
+      const { jsPDF } = await import('jspdf');
+      const pdf = new jsPDF({
+        orientation: resolvedOrientation,
+        unit: 'mm',
+        format: paperSize.toLowerCase() as 'a4' | 'a3',
+        compress: true
+      });
+
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const marginMm = 8;
+      const availW = pageW - marginMm * 2;
+      const availH = pageH - marginMm * 2;
+
+      const scale = Math.min(availW / Math.max(img.naturalWidth, 1), availH / Math.max(img.naturalHeight, 1));
+      const drawW = img.naturalWidth * scale;
+      const drawH = img.naturalHeight * scale;
+      const offsetX = (pageW - drawW) / 2;
+      const offsetY = (pageH - drawH) / 2;
+
+      pdf.setFillColor(255, 255, 255);
+      pdf.rect(0, 0, pageW, pageH, 'F');
+      pdf.addImage(previewUrl, 'PNG', offsetX, offsetY, drawW, drawH, undefined, 'FAST');
+      pdf.save(`${baseName}.pdf`);
       onClose();
     } catch (err) {
       alert(`PDF 輸出錯誤: ${err instanceof Error ? err.message : String(err)}`);

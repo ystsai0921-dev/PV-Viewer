@@ -76,6 +76,8 @@ export interface CadModelData {
     text_count?: number;
     hatch_count?: number;
     layer_count?: number;
+    vertex_count?: number;
+    mesh_count?: number;
   };
   entities: {
     lines?: CadEntity[];
@@ -114,10 +116,23 @@ export interface CadModelData {
       positions: number[];
     };
   };
-  // 3D CAD & Mesh data (STEP / GLB / STL)
+  // 3D CAD & Mesh data (STEP / IGES / GLB / GLTF / STL)
   mesh3dData?: {
-    mesh_format: 'glb' | 'gltf' | 'stl';
-    data_b64: string;
+    mesh_format: 'glb' | 'gltf' | 'stl' | 'occt';
+    data_b64?: string;
+    buffer?: ArrayBuffer;
+    occtMeshes?: {
+      name: string;
+      color?: [number, number, number];
+      positions: Float32Array | number[];
+      normals?: Float32Array | number[];
+      indices?: Uint32Array | number[];
+      brep_faces?: {
+        first: number;
+        last: number;
+        color?: [number, number, number] | null;
+      }[];
+    }[];
     vertex_count?: number;
     face_count?: number;
     mesh_count?: number;
@@ -129,6 +144,8 @@ export interface CadModelData {
     sheet_count: number;
     sheets: string[];
     has_thumbnail: boolean;
+    preview_url?: string;
+    files_in_package?: number;
   };
 }
 
