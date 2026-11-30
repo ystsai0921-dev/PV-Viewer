@@ -8,6 +8,8 @@ export interface CadControlsOptions {
   onContextMenu?: (event: MouseEvent, raycaster: THREE.Raycaster) => void;
   onCameraChange?: () => void;
   onZoomWindowChange?: (rect: { left: number; top: number; width: number; height: number } | null) => void;
+  onSelectBoxChange?: (rect: { left: number; top: number; width: number; height: number; crossing: boolean } | null) => void;
+  onSelectBoxComplete?: (rect: { left: number; top: number; width: number; height: number; crossing: boolean }, additive: boolean) => void;
   onPrintWindowChange?: (rect: { left: number; top: number; width: number; height: number } | null) => void;
   onPrintWindowComplete?: (rect: { left: number; top: number; width: number; height: number }) => void;
   onModeExit?: () => void;
@@ -30,6 +32,8 @@ export class CadControls {
   public onContextMenu?: (event: MouseEvent, raycaster: THREE.Raycaster) => void;
   public onCameraChange?: () => void;
   public onZoomWindowChange?: (rect: { left: number; top: number; width: number; height: number } | null) => void;
+  public onSelectBoxChange?: (rect: { left: number; top: number; width: number; height: number; crossing: boolean } | null) => void;
+  public onSelectBoxComplete?: (rect: { left: number; top: number; width: number; height: number; crossing: boolean }, additive: boolean) => void;
   public onPrintWindowChange?: (rect: { left: number; top: number; width: number; height: number } | null) => void;
   public onPrintWindowComplete?: (rect: { left: number; top: number; width: number; height: number }) => void;
   public onModeExit?: () => void;
@@ -48,7 +52,7 @@ export class CadControls {
   public zoomSpeed = 1.2;
 
   private hasDraggedLeft = false;
-  public interactionMode: 'select' | 'orbit' | 'pan' | 'zoomwindow' | 'printwindow' = 'select';
+  public interactionMode: 'select' | 'boxselect' | 'orbit' | 'pan' | 'zoomwindow' | 'printwindow' = 'select';
   public printRatioMode: 'free' | 'a_landscape' | 'a_portrait' = 'free';
   public isRotationLocked = false;
 
@@ -60,6 +64,8 @@ export class CadControls {
     this.onContextMenu = options.onContextMenu;
     this.onCameraChange = options.onCameraChange;
     this.onZoomWindowChange = options.onZoomWindowChange;
+    this.onSelectBoxChange = options.onSelectBoxChange;
+    this.onSelectBoxComplete = options.onSelectBoxComplete;
     this.onPrintWindowChange = options.onPrintWindowChange;
     this.onPrintWindowComplete = options.onPrintWindowComplete;
     this.onModeExit = options.onModeExit;
@@ -99,6 +105,11 @@ export class CadControls {
 
   private onPreventDefaultContextMenu = (e: MouseEvent) => {
     e.preventDefault();
+    const coords = this.getNormalizedCoords(e.clientX, e.clientY);
+    this.raycaster.setFromCamera(coords, this.camera);
+    if (this.onContextMenu) {
+      this.onContextMenu(e, this.raycaster);
+    }
   };
 
   private onKeyDown = (e: KeyboardEvent) => {
@@ -141,14 +152,9 @@ export class CadControls {
       e.preventDefault();
     }
 
-    // Button 2: Right click -> Open extension / context menu window
+    // Button 2: Right click -> handled on 'contextmenu' event so pointerdown outside-click listeners don't race
     if (e.button === 2) {
       e.preventDefault();
-      const coords = this.getNormalizedCoords(e.clientX, e.clientY);
-      this.raycaster.setFromCamera(coords, this.camera);
-      if (this.onContextMenu) {
-        this.onContextMenu(e, this.raycaster);
-      }
     }
   };
 
@@ -175,15 +181,17 @@ export class CadControls {
         this.pan(deltaX, deltaY);
         this.updateCamera();
         return;
-      } else if (this.interactionMode === 'zoomwindow') {
+      } else if (this.interactionMode === 'zoomwindow' || this.interactionMode === 'boxselect') {
         e.preventDefault();
         const rect = this.domElement.getBoundingClientRect();
         const left = Math.min(this.startPointer.x, e.clientX) - rect.left;
         const top = Math.min(this.startPointer.y, e.clientY) - rect.top;
         const width = Math.abs(e.clientX - this.startPointer.x);
         const height = Math.abs(e.clientY - this.startPointer.y);
-        if (this.onZoomWindowChange) {
-          this.onZoomWindowChange({ left, top, width, height });
+        if (this.interactionMode === 'zoomwindow') {
+          this.onZoomWindowChange?.({ left, top, width, height });
+        } else if (this.hasDraggedLeft) {
+          this.onSelectBoxChange?.({ left, top, width, height, crossing: e.clientX < this.startPointer.x });
         }
         return;
       } else if (this.interactionMode === 'printwindow') {
@@ -251,6 +259,26 @@ export class CadControls {
         }
         if (box.width >= 10 && box.height >= 10 && this.onPrintWindowComplete) {
           this.onPrintWindowComplete(box);
+        }
+        return;
+      }
+
+      if (this.interactionMode === 'boxselect') {
+        this.onSelectBoxChange?.(null);
+        if (this.hasDraggedLeft) {
+          const rect = this.domElement.getBoundingClientRect();
+          const left = Math.min(this.startPointer.x, e.clientX) - rect.left;
+          const top = Math.min(this.startPointer.y, e.clientY) - rect.top;
+          const width = Math.abs(e.clientX - this.startPointer.x);
+          const height = Math.abs(e.clientY - this.startPointer.y);
+          this.onSelectBoxComplete?.(
+            { left, top, width, height, crossing: e.clientX < this.startPointer.x },
+            e.shiftKey || e.ctrlKey
+          );
+        } else {
+          const coords = this.getNormalizedCoords(e.clientX, e.clientY);
+          this.raycaster.setFromCamera(coords, this.camera);
+          this.onSelect?.(e, this.raycaster);
         }
         return;
       }
@@ -356,13 +384,16 @@ export class CadControls {
     }
   }
 
-  public setInteractionMode(mode: 'select' | 'orbit' | 'pan' | 'zoomwindow' | 'printwindow') {
+  public setInteractionMode(mode: 'select' | 'boxselect' | 'orbit' | 'pan' | 'zoomwindow' | 'printwindow') {
     if (mode === 'orbit' && this.isRotationLocked) {
       return;
     }
     this.interactionMode = mode;
     if (mode !== 'zoomwindow' && this.onZoomWindowChange) {
       this.onZoomWindowChange(null);
+    }
+    if (mode !== 'boxselect' && this.onSelectBoxChange) {
+      this.onSelectBoxChange(null);
     }
     if (mode !== 'printwindow' && this.onPrintWindowChange) {
       this.onPrintWindowChange(null);
@@ -375,7 +406,7 @@ export class CadControls {
       this.domElement.style.cursor = 'grab';
     } else if (this.interactionMode === 'pan') {
       this.domElement.style.cursor = 'move';
-    } else if (this.interactionMode === 'zoomwindow' || this.interactionMode === 'printwindow') {
+    } else if (this.interactionMode === 'zoomwindow' || this.interactionMode === 'printwindow' || this.interactionMode === 'boxselect') {
       this.domElement.style.cursor = 'crosshair';
     } else {
       this.domElement.style.cursor = 'default';

@@ -13,13 +13,14 @@ import { parseCadFileClientSide } from './cad/parsers/cadParserRouter';
 export const App: React.FC = () => {
   const [modelData, setModelData] = useState<CadModelData | null>(null);
   const [selectedObject, setSelectedObject] = useState<SelectedCadObject | null>(null);
+  const [selectedCount, setSelectedCount] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [isGridOn, setIsGridOn] = useState(true);
   const [isOrtho, setIsOrtho] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [isSectionOn, setIsSectionOn] = useState(false);
   const [isMeasureOn, setIsMeasureOn] = useState(false);
-  const [interactionMode, setInteractionMode] = useState<'select' | 'orbit' | 'pan' | 'zoomwindow' | 'printwindow'>('select');
+  const [interactionMode, setInteractionMode] = useState<'select' | 'boxselect' | 'orbit' | 'pan' | 'zoomwindow' | 'printwindow'>('select');
   const [measureResult, setMeasureResult] = useState<MeasureResult | null>(null);
   const [currentView, setCurrentView] = useState<'top' | 'bottom' | 'front' | 'back' | 'left' | 'right' | 'iso'>('iso');
   const [isViewLocked, setIsViewLocked] = useState(false);
@@ -115,68 +116,66 @@ export const App: React.FC = () => {
     setIsSectionOn((prev) => !prev);
   };
 
+  // Sync interactionMode to CadControls outside state updaters
+  useEffect(() => {
+    sceneManagerRef.current?.controls.setInteractionMode(interactionMode);
+  }, [interactionMode]);
+
   const handleToggleMeasure = () => {
-    setIsMeasureOn((prev) => {
-      const next = !prev;
-      if (next) {
-        setInteractionMode('select');
-        sceneManagerRef.current?.controls.setInteractionMode('select');
-      } else {
-        setMeasureResult(null);
-      }
-      return next;
-    });
+    const next = !isMeasureOn;
+    setIsMeasureOn(next);
+    if (next) {
+      setInteractionMode('select');
+    } else {
+      setMeasureResult(null);
+    }
+  };
+
+  const toggleMode = (mode: 'orbit' | 'pan' | 'zoomwindow' | 'boxselect') => {
+    const next = interactionMode === mode ? 'select' : mode;
+    setInteractionMode(next);
+    if (next !== 'select') {
+      setIsMeasureOn(false);
+      setMeasureResult(null);
+    }
   };
 
   const handleToggleOrbit = () => {
     if (isViewLocked) return;
-    setInteractionMode((prev) => {
-      const next = prev === 'orbit' ? 'select' : 'orbit';
-      sceneManagerRef.current?.controls.setInteractionMode(next);
-      if (next !== 'select') {
-        setIsMeasureOn(false);
-        setMeasureResult(null);
-      }
-      return next;
-    });
+    toggleMode('orbit');
   };
 
-  const handleTogglePan = () => {
-    setInteractionMode((prev) => {
-      const next = prev === 'pan' ? 'select' : 'pan';
-      sceneManagerRef.current?.controls.setInteractionMode(next);
-      if (next !== 'select') {
-        setIsMeasureOn(false);
-        setMeasureResult(null);
-      }
-      return next;
-    });
-  };
+  const handleTogglePan = () => toggleMode('pan');
 
-  const handleToggleZoomWindow = () => {
-    setInteractionMode((prev) => {
-      const next = prev === 'zoomwindow' ? 'select' : 'zoomwindow';
-      sceneManagerRef.current?.controls.setInteractionMode(next);
-      if (next !== 'select') {
-        setIsMeasureOn(false);
-        setMeasureResult(null);
-      }
-      return next;
-    });
-  };
+  const handleToggleZoomWindow = () => toggleMode('zoomwindow');
 
   const handleModeExit = () => {
     setInteractionMode('select');
   };
 
-  // Esc key exits Orbit / Pan / Measure modes (matching PV Super)
+  const handleToggleBoxSelect = () => toggleMode('boxselect');
+
+  // Esc key exits Orbit / Pan / Measure / BoxSelect; 'A' key toggles BoxSelect (matching pv-3d)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
       if (e.key === 'Escape') {
         setInteractionMode('select');
-        sceneManagerRef.current?.controls.setInteractionMode('select');
         setIsMeasureOn(false);
         setMeasureResult(null);
+        sceneManagerRef.current?.clearSelection();
+      } else if (!isTyping && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'a' || e.key === 'A')) {
+        e.preventDefault();
+        setIsMeasureOn(false);
+        setMeasureResult(null);
+        setInteractionMode((prev) => (prev === 'boxselect' ? 'select' : 'boxselect'));
+      } else if (!isTyping && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'z' || e.key === 'Z')) {
+        e.preventDefault();
+        setIsMeasureOn(false);
+        setMeasureResult(null);
+        setInteractionMode((prev) => (prev === 'zoomwindow' ? 'select' : 'zoomwindow'));
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -241,13 +240,7 @@ export const App: React.FC = () => {
       setCurrentView('front');
       setIsViewLocked(true);
       sceneManagerRef.current?.controls.setRotationLocked(true);
-      setInteractionMode((prev) => {
-        if (prev === 'orbit') {
-          sceneManagerRef.current?.controls.setInteractionMode('select');
-          return 'select';
-        }
-        return prev;
-      });
+      setInteractionMode((prev) => (prev === 'orbit' ? 'select' : prev));
     } else {
       setCurrentView('iso');
       setIsViewLocked(false);
@@ -318,6 +311,13 @@ export const App: React.FC = () => {
 
   const handleChangeLayerColor = (layerName: string, hexColor: string) => {
     sceneManagerRef.current?.setLayerColor(layerName, hexColor);
+  };
+
+  const handleSetSelectedByLayer = () => {
+    const res = sceneManagerRef.current?.setSelectedByLayer(contextMenu.targetObject?.id);
+    if (res && res.updatedCount > 0 && res.updatedObject) {
+      setSelectedObject(res.updatedObject);
+    }
   };
 
   // Exports and Snapshot
@@ -420,6 +420,7 @@ export const App: React.FC = () => {
         onToggleMeasure={handleToggleMeasure}
         onToggleOrbit={handleToggleOrbit}
         onTogglePan={handleTogglePan}
+        onToggleBoxSelect={handleToggleBoxSelect}
         onToggleZoomWindow={handleToggleZoomWindow}
         onToggleTheme={handleToggleTheme}
         onOpenExtensions={() => setIsExtensionModalOpen(true)}
@@ -452,6 +453,7 @@ export const App: React.FC = () => {
             modelData={modelData}
             selectedObject={selectedObject}
             onObjectSelected={handleObjectSelected}
+            onSelectionCountChange={setSelectedCount}
             onContextMenuOpen={handleContextMenuOpen}
             isSectionOn={isSectionOn}
             isMeasureOn={isMeasureOn}
@@ -461,6 +463,8 @@ export const App: React.FC = () => {
             isLoading={isLoading}
             isDragging={isDragging}
             currentFilePath={currentFilePath}
+            interactionMode={interactionMode}
+            selectedCount={selectedCount}
             printRatioMode={printRatioMode}
             onPrintWindowComplete={handlePrintWindowComplete}
             onModeExit={handleModeExit}
@@ -475,8 +479,10 @@ export const App: React.FC = () => {
           x={contextMenu.x}
           y={contextMenu.y}
           selectedObject={contextMenu.targetObject}
+          selectedCount={selectedCount}
           onClose={handleCloseContextMenu}
           onFocusObject={handleFitView}
+          onSetSelectedByLayer={handleSetSelectedByLayer}
           onToggleSection={handleToggleSection}
           onOpenExtensions={() => setIsExtensionModalOpen(true)}
         />

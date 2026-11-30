@@ -10,6 +10,7 @@ import {
   matMul,
   ocsToWcsMatrix,
   parseOle2FrameBinary,
+  resolveHatchArcAngles,
   rgbIntToHex,
   round4,
   tessellateBulge,
@@ -109,14 +110,33 @@ export function convertDwgDatabaseToCadModel(
     if (z > maxZ) maxZ = z;
   };
 
-  const resolveColor = (ent: any, parentColor: string | null, effLayer: string): string => {
+  const resolveColor = (
+    ent: any,
+    parentColor: string | null,
+    parentIsByLayer: boolean,
+    effLayer: string
+  ): { color: string; isByLayer: boolean } => {
     if (typeof ent.color === 'number' && Number.isFinite(ent.color)) {
-      return rgbIntToHex(ent.color);
+      return { color: rgbIntToHex(ent.color), isByLayer: false };
     }
     const ci = ent.colorIndex;
-    if (ci === 0) return parentColor || layers[effLayer]?.color || '#ffffff';
-    if (typeof ci === 'number' && ci > 0 && ci < 256) return aciHex(ci);
-    return layers[effLayer]?.color || '#ffffff';
+    if (ci === 0) {
+      return {
+        color: parentColor || layers[effLayer]?.color || '#ffffff',
+        isByLayer: parentColor ? parentIsByLayer : true
+      };
+    }
+    if (typeof ci === 'number' && ci > 0 && ci < 256) {
+      return { color: aciHex(ci), isByLayer: false };
+    }
+    return { color: layers[effLayer]?.color || '#ffffff', isByLayer: true };
+  };
+
+  const resolveLinetype = (ent: any, parentLinetype: string | null): string => {
+    const raw = typeof ent.lineType === 'string' ? ent.lineType.trim() : '';
+    if (!raw || raw.toUpperCase() === 'BYLAYER') return 'ByLayer';
+    if (raw.toUpperCase() === 'BYBLOCK') return parentLinetype || 'ByLayer';
+    return raw;
   };
 
   const emitOle2Frame = (ent: any, m: Mat34 | null, effLayer: string) => {
@@ -198,6 +218,8 @@ export function convertDwgDatabaseToCadModel(
     m: Mat34 | null,
     parentLayer: string | null,
     parentColor: string | null,
+    parentIsByLayer: boolean,
+    parentLinetype: string | null,
     depth: number
   ) => {
     if (!ent || depth > 12) return;
@@ -216,7 +238,18 @@ export function convertDwgDatabaseToCadModel(
         linetype: 'Continuous'
       };
     }
-    const color = resolveColor(ent, parentColor, effLayer);
+    const { color, isByLayer } = resolveColor(ent, parentColor, parentIsByLayer, effLayer);
+    const effLinetype = resolveLinetype(ent, parentLinetype);
+
+    const prevCounts = [
+      linesOut.length,
+      circlesOut.length,
+      arcsOut.length,
+      polylinesOut.length,
+      facesOut.length,
+      textsOut.length,
+      hatchesOut.length
+    ];
 
     // Compose OCS -> WCS transform when entity defines a non-default extrusion vector
     let em = m;
@@ -605,7 +638,7 @@ export function convertDwgDatabaseToCadModel(
             blk.base[0], blk.base[1], blk.base[2]
           );
           const worldM = m ? matMul(m, localM) : localM;
-          for (const be of blk.entities) emitEntity(be, worldM, effLayer, color, depth + 1);
+          for (const be of blk.entities) emitEntity(be, worldM, effLayer, color, isByLayer, effLinetype, depth + 1);
         }
       }
     } else if (etype === 'HATCH') {
@@ -643,12 +676,12 @@ export function convertDwgDatabaseToCadModel(
               loopPts.push([ed.end.x, ed.end.y, elev]);
             } else if (ed.type === 2) {
               // LibreDWG Hatch circular arc edge angles are in RADIANS
-              const sRad: number = ed.startAngle ?? 0;
-              const eRad: number = ed.endAngle ?? Math.PI * 2;
               const ccw = ed.isCCW !== 0 && ed.isCCW !== false;
-              let sw = ccw ? eRad - sRad : -(sRad - eRad);
-              if (ccw && sw <= 0) sw += Math.PI * 2;
-              if (!ccw && sw >= 0) sw -= Math.PI * 2;
+              const { start: sRad, sweep: sw } = resolveHatchArcAngles(
+                ed.startAngle ?? 0,
+                ed.endAngle ?? Math.PI * 2,
+                ccw
+              );
               const steps = Math.max(6, Math.min(24, Math.ceil(Math.abs(sw) / (Math.PI / 12))));
               for (let st = 0; st <= steps; st++) {
                 const th = sRad + sw * (st / steps);
@@ -657,12 +690,12 @@ export function convertDwgDatabaseToCadModel(
                 }
               }
             } else if (ed.type === 3) {
-              const sRad: number = ed.startAngle ?? 0;
-              const eRad: number = ed.endAngle ?? Math.PI * 2;
               const ccw = ed.isCCW !== 0 && ed.isCCW !== false;
-              let sw = ccw ? eRad - sRad : -(sRad - eRad);
-              if (ccw && sw <= 0) sw += Math.PI * 2;
-              if (!ccw && sw >= 0) sw -= Math.PI * 2;
+              const { start: sRad, sweep: sw } = resolveHatchArcAngles(
+                ed.startAngle ?? 0,
+                ed.endAngle ?? Math.PI * 2,
+                ccw
+              );
               const erat: number = ed.lengthOfMinorAxis ?? 1;
               const steps = 24;
               for (let st = 0; st <= steps; st++) {
@@ -705,11 +738,11 @@ export function convertDwgDatabaseToCadModel(
           const tmat: Mat34 = [1, 0, 0, -bx, 0, 1, 0, -by, 0, 0, 1, -bz];
           dm = m ? matMul(m, tmat) : tmat;
         }
-        for (const be of blk.entities) emitEntity(be, dm, effLayer, color, depth + 1);
+        for (const be of blk.entities) emitEntity(be, dm, effLayer, color, isByLayer, effLinetype, depth + 1);
       }
     } else if (etype === 'INSERT') {
       for (const at of ent.attribs || []) {
-        emitEntity(at, m, effLayer, color, depth + 1);
+        emitEntity(at, m, effLayer, color, isByLayer, effLinetype, depth + 1);
       }
       const blk = blocksByName.get(ent.name || '');
       if (!blk || !blk.entities.length) return;
@@ -739,7 +772,7 @@ export function convertDwgDatabaseToCadModel(
           }
           const localM = insertMatrix(px, py, iz, sx, sy, sz, rotDeg, bx, by, bz, insExt);
           const worldM = m ? matMul(m, localM) : localM;
-          for (const be of blk.entities) emitEntity(be, worldM, effLayer, color, depth + 1);
+          for (const be of blk.entities) emitEntity(be, worldM, effLayer, color, isByLayer, effLinetype, depth + 1);
         }
       }
     } else if (etype === 'ACAD_TABLE') {
@@ -750,11 +783,11 @@ export function convertDwgDatabaseToCadModel(
         const [ix, iy, iz] = pt3(ent.startPoint);
         const localM = insertMatrix(ix, iy, iz, 1, 1, 1, 0, blk.base[0], blk.base[1], blk.base[2]);
         const worldM = m ? matMul(m, localM) : localM;
-        for (const be of blk.entities) emitEntity(be, worldM, effLayer, color, depth + 1);
+        for (const be of blk.entities) emitEntity(be, worldM, effLayer, color, isByLayer, effLinetype, depth + 1);
       }
     } else if (etype === 'OLE2FRAME') {
       emitOle2Frame(ent, m, effLayer);
-    } else if (etype === 'IMAGE' || etype === 'WIPEOUT') {
+    } else if (etype === 'IMAGE') {
       const pos = pt3(ent.position);
       const u = pt3(ent.uPixel);
       const v = pt3(ent.vPixel);
@@ -774,10 +807,21 @@ export function convertDwgDatabaseToCadModel(
       });
       polylinesOut.push({ id: eid, type: 'LWPOLYLINE', layer: effLayer, color: '#64748b', is_closed: true, points: pts });
     }
+
+    if (etype !== 'INSERT' && etype !== 'DIMENSION' && etype !== 'ACAD_TABLE') {
+      const lists = [linesOut, circlesOut, arcsOut, polylinesOut, facesOut, textsOut, hatchesOut];
+      for (let li = 0; li < lists.length; li++) {
+        const arr = lists[li];
+        for (let k = prevCounts[li]; k < arr.length; k++) {
+          arr[k].color_bylayer = isByLayer;
+          arr[k].linetype = effLinetype;
+        }
+      }
+    }
   };
 
   for (const ent of db.entities || []) {
-    emitEntity(ent, null, null, null, 0);
+    emitEntity(ent, null, null, null, true, null, 0);
   }
 
   if (!Number.isFinite(minX)) {

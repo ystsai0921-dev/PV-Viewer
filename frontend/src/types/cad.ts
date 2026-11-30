@@ -29,6 +29,8 @@ export interface CadEntity {
   type: 'LINE' | 'CIRCLE' | 'ARC' | 'LWPOLYLINE' | 'POLYLINE' | '3DFACE' | 'TEXT' | 'MTEXT' | 'HATCH' | 'OLE_IMAGE' | 'SOLID_MESH';
   layer: string;
   color: string;
+  color_bylayer?: boolean;
+  linetype?: string;
   start?: [number, number, number];
   end?: [number, number, number];
   center?: [number, number, number];
@@ -154,6 +156,8 @@ export interface SelectedCadObject {
   type: string;
   layer: string;
   color: string;
+  color_bylayer?: boolean;
+  linetype?: string;
   position?: [number, number, number];
   dimensions?: {
     length?: number;

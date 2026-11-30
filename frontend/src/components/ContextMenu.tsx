@@ -6,6 +6,7 @@ import {
   Download,
   Copy,
   Sparkles,
+  Layers,
   X
 } from 'lucide-react';
 import type { SelectedCadObject } from '../types/cad';
@@ -14,8 +15,10 @@ interface ContextMenuProps {
   x: number;
   y: number;
   selectedObject: SelectedCadObject | null;
+  selectedCount?: number;
   onClose: () => void;
   onFocusObject: () => void;
+  onSetSelectedByLayer: () => void;
   onToggleSection: () => void;
   onOpenExtensions: () => void;
 }
@@ -24,8 +27,10 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   x,
   y,
   selectedObject,
+  selectedCount = 0,
   onClose,
   onFocusObject,
+  onSetSelectedByLayer,
   onToggleSection,
   onOpenExtensions
 }) => {
@@ -72,11 +77,26 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
       </div>
 
       <div className="p-1 space-y-0.5 text-xs text-slate-200">
-        {selectedObject && (
+        {(selectedObject || selectedCount > 0) && (
           <>
             <div className="px-2 py-1 text-[11px] text-slate-400 border-b border-slate-800 mb-1">
-              選取物件: <span className="text-cyan-400 font-mono">{selectedObject.id}</span> ({selectedObject.type})
+              {selectedCount > 1 ? (
+                <>已選取 <span className="text-cyan-400 font-mono font-bold">{selectedCount}</span> 個圖元</>
+              ) : selectedObject ? (
+                <>選取物件: <span className="text-cyan-400 font-mono">{selectedObject.id}</span> ({selectedObject.type})</>
+              ) : null}
             </div>
+
+            <button
+              className="context-item"
+              onClick={() => {
+                onSetSelectedByLayer();
+                onClose();
+              }}
+            >
+              <Layers className="w-3.5 h-3.5 text-cyan-400" />
+              <span>顏色與線型切換為依圖層 (ByLayer)</span>
+            </button>
 
             <button
               className="context-item"
@@ -89,7 +109,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
               <span>聚焦選中物件 (Focus Object)</span>
             </button>
 
-            {selectedObject.position && (
+            {selectedObject?.position && selectedCount <= 1 && (
               <button className="context-item" onClick={handleCopyCoord}>
                 <Copy className="w-3.5 h-3.5 text-amber-400" />
                 <span>複製點選座標 (Copy Coords)</span>

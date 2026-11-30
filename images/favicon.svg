@@ -14,11 +14,11 @@
     </linearGradient>
   </defs>
 
-  <!-- Rounded Light Blue Badge (#ADDBE6) -->
-  <rect x="2" y="2" width="60" height="60" rx="14" fill="#ADDBE6" stroke="#1f487a" stroke-width="2.5" />
+  <!-- Rounded Monochrome Badge (rgb(192, 192, 192)) -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="rgb(192, 192, 192)" stroke="#808080" stroke-width="2.5" />
 
   <!-- Subtle CAD Grid Lines -->
-  <path d="M16 12V52 M32 12V52 M48 12V52 M12 16H52 M12 32H52 M12 48H52" stroke="#17365c" stroke-width="0.9" opacity="0.25" />
+  <path d="M16 12V52 M32 12V52 M48 12V52 M12 16H52 M12 32H52 M12 48H52" stroke="#737373" stroke-width="0.9" opacity="0.28" />
 
   <!-- Isometric 3D CAD Cube / Sheet -->
   <polygon points="32,12 50,22 50,42 32,52 14,42 14,22" fill="#0d1f35" fill-opacity="0.85" stroke="url(#skyGrad)" stroke-width="2.4" stroke-linejoin="round" />

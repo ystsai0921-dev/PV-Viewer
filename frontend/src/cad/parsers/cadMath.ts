@@ -446,3 +446,21 @@ export function parseOle2FrameBinary(bdata: Uint8Array): {
   const dataUrl = found ? `data:${found.mime};base64,${uint8ToBase64(found.bytes)}` : null;
   return { corners, dataUrl };
 }
+
+/**
+ * Resolves AutoCAD HATCH circular/elliptical arc edge angles to standard CCW radians.
+ * In DXF/DWG HATCH boundary paths, when `isCCW` is false (clockwise), AutoCAD stores
+ * `startRad` and `endRad` as clockwise angles from +X (i.e. negated standard angles).
+ */
+export function resolveHatchArcAngles(
+  startRad: number,
+  endRad: number,
+  isCCW: boolean
+): { start: number; sweep: number } {
+  const start = isCCW ? startRad : -startRad;
+  const end = isCCW ? endRad : -endRad;
+  let sweep = end - start;
+  if (isCCW && sweep <= 0) sweep += Math.PI * 2;
+  if (!isCCW && sweep >= 0) sweep -= Math.PI * 2;
+  return { start, sweep };
+}

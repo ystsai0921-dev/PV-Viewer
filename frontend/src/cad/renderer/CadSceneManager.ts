@@ -27,10 +27,12 @@ export interface MeasureHoverState {
 
 export interface SceneManagerCallbacks {
   onObjectSelected: (obj: SelectedCadObject | null) => void;
+  onSelectionCountChange?: (count: number) => void;
   onContextMenuOpen: (clientX: number, clientY: number, obj: SelectedCadObject | null) => void;
   onMeasureResult?: (result: MeasureResult | null) => void;
   onMeasureHover?: (state: MeasureHoverState | null) => void;
   onZoomWindowChange?: (rect: { left: number; top: number; width: number; height: number } | null) => void;
+  onSelectBoxChange?: (rect: { left: number; top: number; width: number; height: number; crossing: boolean } | null) => void;
   onPrintWindowChange?: (rect: { left: number; top: number; width: number; height: number } | null) => void;
   onPrintWindowComplete?: (rect: { left: number; top: number; width: number; height: number }) => void;
   onModeExit?: () => void;
@@ -62,16 +64,19 @@ export class CadSceneManager {
   private needsRender = true;
   private lastCamSig = '';
   private selectedMesh: THREE.Object3D | null = null;
+  private selectedEntities: Map<string, CadEntity> = new Map();
   private highlightOverlay: THREE.Object3D | null = null;
+  private highlightGroup: THREE.Group = new THREE.Group();
   private originalMaterials: Map<THREE.Object3D, THREE.Material | THREE.Material[]> = new Map();
   private highlightMaterial = new THREE.MeshBasicMaterial({
     color: 0x00ffff,
     wireframe: true,
     depthTest: false
   });
-  private highlightLineMaterial = new THREE.LineBasicMaterial({
+  private highlightLineMaterial = new THREE.LineDashedMaterial({
     color: 0x00ffff,
-    linewidth: 3,
+    dashSize: 2,
+    gapSize: 1.5,
     depthTest: false
   });
 
@@ -164,6 +169,9 @@ export class CadSceneManager {
     this.measurementGroup = new THREE.Group();
     this.scene.add(this.measurementGroup);
 
+    this.highlightGroup.renderOrder = 999;
+    this.scene.add(this.highlightGroup);
+
     // 6. Grid and Axes
     this.gridHelper = new THREE.GridHelper(500, 50, 0x1f487a, 0x102640);
     this.gridHelper.rotation.x = Math.PI / 2; // XY CAD plane orientation
@@ -182,6 +190,8 @@ export class CadSceneManager {
       onSelect: this.handleSelect,
       onContextMenu: this.handleContextMenu,
       onZoomWindowChange: (rect) => this.callbacks.onZoomWindowChange?.(rect),
+      onSelectBoxChange: (rect) => this.callbacks.onSelectBoxChange?.(rect),
+      onSelectBoxComplete: (rect, additive) => this.handleSelectBoxComplete(rect, additive),
       onPrintWindowChange: (rect) => this.callbacks.onPrintWindowChange?.(rect),
       onPrintWindowComplete: (rect) => this.callbacks.onPrintWindowComplete?.(rect),
       onModeExit: () => this.callbacks.onModeExit?.(),
@@ -397,29 +407,38 @@ export class CadSceneManager {
       return;
     }
 
+    const isMultiMode = this.controls.interactionMode === 'boxselect' || e.shiftKey || e.ctrlKey;
     const intersects = raycaster.intersectObjects(this.modelGroup.children, true);
     if (intersects.length > 0) {
       const hit = intersects[0];
+      let batchedEntity: CadEntity | undefined;
       if (hit.object.userData?.isBatchedLines && hit.index !== undefined) {
-        const entity = this.findEntityInBatch(hit.object.userData.entityRanges, Math.floor(hit.index / 2));
-        if (entity) {
-          this.selectBatchedEntity(entity, hit.point);
-          return;
-        }
+        batchedEntity = this.findEntityInBatch(hit.object.userData.entityRanges, Math.floor(hit.index / 2));
+      } else if ((hit.object.userData?.isBatchedFaces || hit.object.userData?.isBatchedText) && hit.faceIndex !== undefined && hit.faceIndex !== null) {
+        batchedEntity = this.findEntityInBatch(hit.object.userData.entityRanges, hit.faceIndex);
       }
-      if ((hit.object.userData?.isBatchedFaces || hit.object.userData?.isBatchedText) && hit.faceIndex !== undefined && hit.faceIndex !== null) {
-        const entity = this.findEntityInBatch(hit.object.userData.entityRanges, hit.faceIndex);
-        if (entity) {
-          this.selectBatchedEntity(entity, hit.point);
-          return;
+
+      if (batchedEntity) {
+        if (isMultiMode) {
+          this.toggleSelectedEntity(batchedEntity, hit.point);
+        } else {
+          this.selectBatchedEntity(batchedEntity, hit.point);
         }
+        return;
       }
+
       let topObj: THREE.Object3D | null = hit.object;
       while (topObj && !topObj.userData?.cadEntity && topObj.parent !== this.modelGroup && topObj.parent) {
         topObj = topObj.parent;
       }
-      this.selectObject(topObj || hit.object, hit.point);
-    } else {
+      const targetObj = topObj || hit.object;
+      const cadEnt = targetObj.userData?.cadEntity as CadEntity | undefined;
+      if (isMultiMode && cadEnt) {
+        this.toggleSelectedEntity(cadEnt, hit.point);
+      } else {
+        this.selectObject(targetObj, hit.point);
+      }
+    } else if (!isMultiMode || this.controls.interactionMode === 'boxselect') {
       this.clearSelection();
     }
   };
@@ -442,55 +461,211 @@ export class CadSceneManager {
     return segIdx < ranges[lo].endSeg ? ranges[lo].entity : undefined;
   }
 
-  private selectBatchedEntity(entity: CadEntity, hitPoint: THREE.Vector3) {
-    this.clearSelection();
-
-    // Build lightweight highlight overlay for this single entity
-    const pts: THREE.Vector3[] = [];
-    if (entity.type === 'LINE' && entity.start && entity.end) {
-      pts.push(new THREE.Vector3(...entity.start), new THREE.Vector3(...entity.end));
-    } else if (entity.type === 'CIRCLE' && entity.center && entity.radius !== undefined) {
-      const segs = 32;
-      for (let i = 0; i <= segs; i++) {
-        const th = (i / segs) * Math.PI * 2;
-        pts.push(new THREE.Vector3(entity.center[0] + entity.radius * Math.cos(th), entity.center[1] + entity.radius * Math.sin(th), entity.center[2]));
-      }
-    } else if (entity.type === 'ARC' && entity.center && entity.radius !== undefined) {
-      const s = ((entity.start_angle || 0) * Math.PI) / 180;
-      const e = ((entity.end_angle || 360) * Math.PI) / 180;
-      const sweep = e >= s ? e - s : e + Math.PI * 2 - s;
-      const segs = 24;
-      for (let i = 0; i <= segs; i++) {
-        const th = s + (i / segs) * sweep;
-        pts.push(new THREE.Vector3(entity.center[0] + entity.radius * Math.cos(th), entity.center[1] + entity.radius * Math.sin(th), entity.center[2]));
-      }
-    } else if (entity.points && entity.points.length > 1) {
-      for (const p of entity.points) {
-        pts.push(new THREE.Vector3(...p));
-      }
-    }
-
-    if (pts.length >= 2) {
-      const geom = new THREE.BufferGeometry().setFromPoints(pts);
-      const overlay = new THREE.Line(geom, this.highlightLineMaterial);
-      overlay.renderOrder = 999;
-      this.scene.add(overlay);
-      this.highlightOverlay = overlay;
-    }
-    this.needsRender = true;
-
-    this.callbacks.onObjectSelected({
+  private entityToSelectedInfo(entity: CadEntity, hitPoint?: THREE.Vector3): SelectedCadObject {
+    const pos: [number, number, number] | undefined = hitPoint
+      ? [hitPoint.x, hitPoint.y, hitPoint.z]
+      : entity.start || entity.center || entity.insert || entity.points?.[0] || entity.vertices?.[0];
+    return {
       id: entity.id,
       type: entity.type,
       layer: entity.layer || '0',
       color: entity.color || '#ffffff',
-      position: [hitPoint.x, hitPoint.y, hitPoint.z],
+      color_bylayer: entity.color_bylayer,
+      linetype: entity.linetype,
+      position: pos,
       dimensions: {
         radius: entity.radius,
         verticesCount: entity.points?.length || entity.vertices?.length
       },
       details: { ...entity }
+    };
+  }
+
+  private getEntitySamplePoints(entity: CadEntity): [number, number, number][] {
+    if (entity.type === 'LINE' && entity.start && entity.end) {
+      return [entity.start, entity.end];
+    }
+    if (entity.type === 'CIRCLE' && entity.center && entity.radius !== undefined) {
+      const pts: [number, number, number][] = [];
+      const [cx, cy, cz] = entity.center;
+      const segs = 24;
+      for (let i = 0; i <= segs; i++) {
+        const th = (i / segs) * Math.PI * 2;
+        pts.push([cx + entity.radius * Math.cos(th), cy + entity.radius * Math.sin(th), cz]);
+      }
+      return pts;
+    }
+    if (entity.type === 'ARC' && entity.center && entity.radius !== undefined) {
+      const pts: [number, number, number][] = [];
+      const [cx, cy, cz] = entity.center;
+      const s = ((entity.start_angle || 0) * Math.PI) / 180;
+      const e = ((entity.end_angle || 360) * Math.PI) / 180;
+      const sweep = e >= s ? e - s : e + Math.PI * 2 - s;
+      const segs = 16;
+      for (let i = 0; i <= segs; i++) {
+        const th = s + (i / segs) * sweep;
+        pts.push([cx + entity.radius * Math.cos(th), cy + entity.radius * Math.sin(th), cz]);
+      }
+      return pts;
+    }
+    if (entity.points && entity.points.length > 0) {
+      return entity.points;
+    }
+    if (entity.vertices && entity.vertices.length > 0) {
+      return entity.vertices;
+    }
+    if (entity.paths && entity.paths.length > 0) {
+      return entity.paths[0];
+    }
+    if (entity.insert) {
+      return [entity.insert];
+    }
+    if (entity.min && entity.max) {
+      return [entity.min, entity.max];
+    }
+    return [];
+  }
+
+  private rebuildMultiHighlight() {
+    while (this.highlightGroup.children.length > 0) {
+      const child = this.highlightGroup.children[0] as THREE.LineSegments;
+      child.geometry?.dispose();
+      this.highlightGroup.remove(child);
+    }
+    if (this.selectedEntities.size === 0) {
+      this.needsRender = true;
+      return;
+    }
+    const segPos: number[] = [];
+    this.selectedEntities.forEach((entity) => {
+      const pts = this.getEntitySamplePoints(entity);
+      if (pts.length >= 2) {
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i];
+          const b = pts[i + 1];
+          segPos.push(a[0], a[1], a[2] || 0, b[0], b[1], b[2] || 0);
+        }
+        if (entity.is_closed && pts.length >= 3) {
+          const a = pts[pts.length - 1];
+          const b = pts[0];
+          segPos.push(a[0], a[1], a[2] || 0, b[0], b[1], b[2] || 0);
+        }
+      } else if (pts.length === 1) {
+        const [x, y, z] = pts[0];
+        const d = Math.max(1, (entity.height || 5) * 0.4);
+        segPos.push(x - d, y, z || 0, x + d, y, z || 0);
+        segPos.push(x, y - d, z || 0, x, y + d, z || 0);
+      }
     });
+    if (segPos.length >= 6) {
+      const diag = this.cachedModelBox ? this.cachedModelBox.getSize(new THREE.Vector3()).length() : 200;
+      const dotUnit = Math.max(0.05, diag * 0.003);
+      this.highlightLineMaterial.dashSize = dotUnit;
+      this.highlightLineMaterial.gapSize = dotUnit * 0.9;
+      this.highlightLineMaterial.needsUpdate = true;
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(segPos, 3));
+      const lines = new THREE.LineSegments(geom, this.highlightLineMaterial);
+      lines.computeLineDistances();
+      lines.renderOrder = 999;
+      this.highlightGroup.add(lines);
+    }
+    this.needsRender = true;
+  }
+
+  private toggleSelectedEntity(entity: CadEntity, hitPoint?: THREE.Vector3) {
+    if (this.selectedEntities.has(entity.id)) {
+      this.selectedEntities.delete(entity.id);
+    } else {
+      this.selectedEntities.set(entity.id, entity);
+    }
+    this.rebuildMultiHighlight();
+    this.callbacks.onSelectionCountChange?.(this.selectedEntities.size);
+    if (this.selectedEntities.size === 0) {
+      this.callbacks.onObjectSelected(null);
+    } else {
+      const last = Array.from(this.selectedEntities.values()).pop()!;
+      this.callbacks.onObjectSelected(this.entityToSelectedInfo(last, hitPoint));
+    }
+  }
+
+  private handleSelectBoxComplete(
+    rect: { left: number; top: number; width: number; height: number; crossing: boolean },
+    additive: boolean
+  ) {
+    if (!this.currentModelData) return;
+    const domW = this.renderer.domElement.clientWidth || 1;
+    const domH = this.renderer.domElement.clientHeight || 1;
+    const ndcMinX = (rect.left / domW) * 2 - 1;
+    const ndcMaxX = ((rect.left + rect.width) / domW) * 2 - 1;
+    const ndcMaxY = -((rect.top / domH) * 2 - 1);
+    const ndcMinY = -(((rect.top + rect.height) / domH) * 2 - 1);
+
+    if (!additive) {
+      this.clearSelection();
+    }
+
+    this.activeCamera.updateMatrixWorld();
+    const tmpV = new THREE.Vector3();
+    const ents = this.currentModelData.entities;
+    const allLists = [
+      ents.lines || [],
+      ents.circles || [],
+      ents.arcs || [],
+      ents.polylines || [],
+      ents.faces_3d || [],
+      ents.texts || [],
+      ents.hatches || []
+    ];
+
+    for (const list of allLists) {
+      for (const entity of list) {
+        const grp = this.layerGroups.get(entity.layer || '0');
+        if (grp && !grp.visible) continue;
+        const pts = this.getEntitySamplePoints(entity);
+        if (!pts.length) continue;
+
+        let allInside = true;
+        let anyInside = false;
+        let eMinX = Infinity, eMaxX = -Infinity, eMinY = Infinity, eMaxY = -Infinity;
+
+        for (let i = 0; i < pts.length; i++) {
+          tmpV.set(pts[i][0], pts[i][1], pts[i][2] || 0).project(this.activeCamera);
+          if (tmpV.x < eMinX) eMinX = tmpV.x;
+          if (tmpV.x > eMaxX) eMaxX = tmpV.x;
+          if (tmpV.y < eMinY) eMinY = tmpV.y;
+          if (tmpV.y > eMaxY) eMaxY = tmpV.y;
+
+          const inside = tmpV.x >= ndcMinX && tmpV.x <= ndcMaxX && tmpV.y >= ndcMinY && tmpV.y <= ndcMaxY;
+          if (inside) anyInside = true;
+          else allInside = false;
+        }
+
+        const bboxOverlaps = eMaxX >= ndcMinX && eMinX <= ndcMaxX && eMaxY >= ndcMinY && eMinY <= ndcMaxY;
+        const matched = rect.crossing ? (anyInside || bboxOverlaps) : allInside;
+        if (matched) {
+          this.selectedEntities.set(entity.id, entity);
+        }
+      }
+    }
+
+    this.rebuildMultiHighlight();
+    this.callbacks.onSelectionCountChange?.(this.selectedEntities.size);
+    if (this.selectedEntities.size > 0) {
+      const last = Array.from(this.selectedEntities.values()).pop()!;
+      this.callbacks.onObjectSelected(this.entityToSelectedInfo(last));
+    } else {
+      this.callbacks.onObjectSelected(null);
+    }
+  }
+
+  private selectBatchedEntity(entity: CadEntity, hitPoint: THREE.Vector3) {
+    this.clearSelection();
+    this.selectedEntities.set(entity.id, entity);
+    this.rebuildMultiHighlight();
+    this.callbacks.onSelectionCountChange?.(1);
+    this.callbacks.onObjectSelected(this.entityToSelectedInfo(entity, hitPoint));
   }
 
   public setMeasureMode(enabled: boolean) {
@@ -618,6 +793,7 @@ export class CadSceneManager {
       } else if ((child as THREE.Line).isLine) {
         const line = child as THREE.Line;
         this.originalMaterials.set(line, line.material);
+        line.computeLineDistances();
         line.material = this.highlightLineMaterial;
       }
     });
@@ -642,6 +818,12 @@ export class CadSceneManager {
   }
 
   public clearSelection() {
+    this.selectedEntities.clear();
+    while (this.highlightGroup.children.length > 0) {
+      const child = this.highlightGroup.children[0] as THREE.LineSegments;
+      child.geometry?.dispose();
+      this.highlightGroup.remove(child);
+    }
     if (this.highlightOverlay) {
       this.scene.remove(this.highlightOverlay);
       const line = this.highlightOverlay as THREE.Line;
@@ -664,6 +846,8 @@ export class CadSceneManager {
       this.selectedMesh = null;
       this.needsRender = true;
     }
+    this.needsRender = true;
+    this.callbacks.onSelectionCountChange?.(0);
     this.callbacks.onObjectSelected(null);
   }
 
@@ -1799,39 +1983,79 @@ export class CadSceneManager {
     }
   }
 
+  private getDisplayRGB(hexColor: string): { target: THREE.Color; dispR: number; dispG: number; dispB: number } {
+    const target = new THREE.Color(hexColor || '#ffffff');
+    const isLight = this.currentTheme === 'light';
+    const isNearWhite = target.r > 0.9 && target.g > 0.9 && target.b > 0.9;
+    return {
+      target,
+      dispR: isLight && isNearWhite ? 0x0f / 255 : target.r,
+      dispG: isLight && isNearWhite ? 0x17 / 255 : target.g,
+      dispB: isLight && isNearWhite ? 0x2a / 255 : target.b
+    };
+  }
+
+  private applyLayerColorToBatch(
+    obj: THREE.Object3D,
+    hexColor: string,
+    onlyEntityIds?: Set<string>
+  ) {
+    const geom = (obj as THREE.LineSegments | THREE.Mesh).geometry;
+    const colAttr = geom?.getAttribute('color') as THREE.BufferAttribute | undefined;
+    const ranges = obj.userData?.entityRanges as { endSeg: number; entity: CadEntity }[] | undefined;
+    if (!colAttr || !ranges) return;
+
+    const { target, dispR, dispG, dispB } = this.getDisplayRGB(hexColor);
+    const arr = colAttr.array as Float32Array;
+    const orig = (geom.userData.origColors as Float32Array | undefined) || new Float32Array(arr.length);
+    const floatsPerSeg = obj.userData?.isBatchedLines ? 6 : 9;
+
+    let prevEnd = 0;
+    let changed = false;
+    for (const r of ranges) {
+      const match = onlyEntityIds ? onlyEntityIds.has(r.entity.id) : r.entity.color_bylayer !== false;
+      if (match) {
+        r.entity.color = hexColor;
+        const startIdx = prevEnd * floatsPerSeg;
+        const endIdx = Math.min(arr.length, r.endSeg * floatsPerSeg);
+        for (let i = startIdx; i < endIdx; i += 3) {
+          orig[i] = target.r;
+          orig[i + 1] = target.g;
+          orig[i + 2] = target.b;
+          arr[i] = dispR;
+          arr[i + 1] = dispG;
+          arr[i + 2] = dispB;
+        }
+        changed = true;
+      }
+      prevEnd = r.endSeg;
+    }
+
+    if (changed) {
+      geom.userData.origColors = orig;
+      colAttr.needsUpdate = true;
+    }
+  }
+
   public setLayerColor(layerName: string, hexColor: string) {
+    if (this.currentModelData?.layers?.[layerName]) {
+      this.currentModelData.layers[layerName].color = hexColor;
+    }
     const grp = this.layerGroups.get(layerName);
     if (!grp) return;
 
-    const targetColor = new THREE.Color(hexColor || '#ffffff');
-    const isLight = this.currentTheme === 'light';
-    const isNearWhite = targetColor.r > 0.9 && targetColor.g > 0.9 && targetColor.b > 0.9;
-    const dispR = isLight && isNearWhite ? 0x0f / 255 : targetColor.r;
-    const dispG = isLight && isNearWhite ? 0x17 / 255 : targetColor.g;
-    const dispB = isLight && isNearWhite ? 0x2a / 255 : targetColor.b;
+    const { target, dispR, dispG, dispB } = this.getDisplayRGB(hexColor);
 
     grp.traverse((obj) => {
       if (obj.userData?.isBatchedLines || obj.userData?.isBatchedFaces || obj.userData?.isBatchedText) {
-        const geom = (obj as THREE.LineSegments | THREE.Mesh).geometry;
-        const colAttr = geom?.getAttribute('color') as THREE.BufferAttribute | undefined;
-        if (colAttr) {
-          const arr = colAttr.array as Float32Array;
-          const orig = (geom.userData.origColors as Float32Array | undefined) || new Float32Array(arr.length);
-          for (let i = 0; i < arr.length; i += 3) {
-            orig[i] = targetColor.r;
-            orig[i + 1] = targetColor.g;
-            orig[i + 2] = targetColor.b;
-            arr[i] = dispR;
-            arr[i + 1] = dispG;
-            arr[i + 2] = dispB;
-          }
-          geom.userData.origColors = orig;
-          colAttr.needsUpdate = true;
-        }
+        this.applyLayerColorToBatch(obj, hexColor);
         return;
       }
 
-      if (obj.userData?.cadEntity?.type === 'OLE_IMAGE') return;
+      const cadEnt = obj.userData?.cadEntity as CadEntity | undefined;
+      if (cadEnt?.type === 'OLE_IMAGE') return;
+      if (cadEnt && cadEnt.color_bylayer === false) return;
+      if (cadEnt) cadEnt.color = hexColor;
       const mat = (obj as THREE.Mesh | THREE.Line).material as
         | THREE.LineBasicMaterial
         | THREE.MeshBasicMaterial
@@ -1839,7 +2063,7 @@ export class CadSceneManager {
         | (THREE.LineBasicMaterial | THREE.MeshBasicMaterial | THREE.MeshStandardMaterial)[]
         | undefined;
       if (!mat) return;
-      obj.userData._origColorHex = targetColor.getHex();
+      obj.userData._origColorHex = target.getHex();
       const mats = Array.isArray(mat) ? mat : [mat];
       for (const m of mats) {
         if (m && 'color' in m && m.color) {
@@ -1849,6 +2073,84 @@ export class CadSceneManager {
     });
 
     this.needsRender = true;
+  }
+
+  public setSelectedByLayer(fallbackTargetId?: string): { updatedCount: number; updatedObject: SelectedCadObject | null } {
+    const targets: CadEntity[] = [];
+    this.selectedEntities.forEach((ent) => targets.push(ent));
+    if (targets.length === 0 && this.selectedMesh?.userData?.cadEntity) {
+      targets.push(this.selectedMesh.userData.cadEntity as CadEntity);
+    }
+    if (targets.length === 0 && fallbackTargetId && this.currentModelData) {
+      const ents = this.currentModelData.entities;
+      for (const list of [
+        ents.lines || [],
+        ents.circles || [],
+        ents.arcs || [],
+        ents.polylines || [],
+        ents.faces_3d || [],
+        ents.texts || [],
+        ents.hatches || []
+      ]) {
+        const hit = list.find((e) => e.id === fallbackTargetId);
+        if (hit) {
+          targets.push(hit);
+          break;
+        }
+      }
+    }
+    if (targets.length === 0) return { updatedCount: 0, updatedObject: null };
+
+    const idsByLayer = new Map<string, Set<string>>();
+    for (const ent of targets) {
+      const layerName = ent.layer || '0';
+      const layerColor = this.currentModelData?.layers?.[layerName]?.color || '#ffffff';
+      ent.color_bylayer = true;
+      ent.linetype = 'ByLayer';
+      ent.color = layerColor;
+      let set = idsByLayer.get(layerName);
+      if (!set) {
+        set = new Set<string>();
+        idsByLayer.set(layerName, set);
+      }
+      set.add(ent.id);
+    }
+
+    idsByLayer.forEach((idSet, layerName) => {
+      const grp = this.layerGroups.get(layerName);
+      const layerColor = this.currentModelData?.layers?.[layerName]?.color || '#ffffff';
+      if (!grp) return;
+      const { target, dispR, dispG, dispB } = this.getDisplayRGB(layerColor);
+
+      grp.traverse((obj) => {
+        if (obj.userData?.isBatchedLines || obj.userData?.isBatchedFaces || obj.userData?.isBatchedText) {
+          this.applyLayerColorToBatch(obj, layerColor, idSet);
+          return;
+        }
+        const cadEnt = obj.userData?.cadEntity as CadEntity | undefined;
+        if (cadEnt && idSet.has(cadEnt.id) && cadEnt.type !== 'OLE_IMAGE') {
+          const mat = (obj as THREE.Mesh | THREE.Line).material as
+            | THREE.LineBasicMaterial
+            | THREE.MeshBasicMaterial
+            | THREE.MeshStandardMaterial
+            | (THREE.LineBasicMaterial | THREE.MeshBasicMaterial | THREE.MeshStandardMaterial)[]
+            | undefined;
+          if (!mat) return;
+          obj.userData._origColorHex = target.getHex();
+          const mats = Array.isArray(mat) ? mat : [mat];
+          for (const m of mats) {
+            if (m && 'color' in m && m.color) {
+              m.color.setRGB(dispR, dispG, dispB);
+            }
+          }
+        }
+      });
+    });
+
+    const last = targets[targets.length - 1];
+    const updatedInfo = this.entityToSelectedInfo(last);
+    this.clearSelection();
+    return { updatedCount: targets.length, updatedObject: updatedInfo };
   }
 
   public fitToModel(view?: 'top' | 'bottom' | 'front' | 'back' | 'left' | 'right' | 'iso') {

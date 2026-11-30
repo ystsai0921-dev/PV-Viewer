@@ -10,7 +10,8 @@ import {
   Moon,
   Printer,
   Lock,
-  Unlock
+  Unlock,
+  BoxSelect
 } from 'lucide-react';
 
 interface ToolbarProps {
@@ -24,6 +25,7 @@ interface ToolbarProps {
   onToggleMeasure: () => void;
   onToggleOrbit?: () => void;
   onTogglePan?: () => void;
+  onToggleBoxSelect?: () => void;
   onToggleZoomWindow?: () => void;
   onOpenPrint?: () => void;
   onToggleTheme?: () => void;
@@ -37,7 +39,7 @@ interface ToolbarProps {
   theme?: 'dark' | 'light';
   isSectionOn: boolean;
   isMeasureOn: boolean;
-  interactionMode?: 'select' | 'orbit' | 'pan' | 'zoomwindow' | 'printwindow';
+  interactionMode?: 'select' | 'boxselect' | 'orbit' | 'pan' | 'zoomwindow' | 'printwindow';
   isLoading: boolean;
   currentView?: 'top' | 'bottom' | 'front' | 'back' | 'left' | 'right' | 'iso';
 }
@@ -53,6 +55,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onToggleMeasure,
   onToggleOrbit,
   onTogglePan,
+  onToggleBoxSelect,
   onToggleZoomWindow,
   onOpenPrint,
   onToggleTheme,
@@ -186,12 +189,21 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         </button>
 
         <button
+          className={`btn-toolbar ${interactionMode === 'boxselect' ? 'active' : ''}`}
+          title="單點 / 框選物件 (快速鍵 A，選取後按右鍵可將顏色與線型切換為依圖層，Esc 退出)"
+          onClick={onToggleBoxSelect}
+        >
+          <BoxSelect className="w-4 h-4" />
+          <span>選取 (A)</span>
+        </button>
+
+        <button
           className={`btn-toolbar ${interactionMode === 'zoomwindow' ? 'active' : ''}`}
-          title="局部區域放大 (Zoom Window - 左鍵框選放大區域，Esc 退出)"
+          title="局部區域放大 (快速鍵 Z，左鍵框選放大區域，Esc 退出)"
           onClick={onToggleZoomWindow}
         >
           <img src="/images/magnifier.svg" alt="局部" className="toolbar-svg-icon w-4 h-4 object-contain" />
-          <span>局部</span>
+          <span>局部 (Z)</span>
         </button>
 
         <button

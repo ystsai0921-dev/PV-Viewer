@@ -52,42 +52,42 @@ html, body, #root {
 }
 
 /* =========================================================
-   全域三級字級規範 (與 PV 3D 一致)：
-   1. 主標 (Title): 16px
-   2. 副標 (Subtitle): 13.5px
-   3. 內文 (Body): 12px
+   全域三級字級規範 (字級加大兩級)：
+   1. 主標 (Title): 20px
+   2. 副標 (Subtitle): 18px
+   3. 內文 (Body): 16px
    ========================================================= */
 
-/* 3. 內文 (Body) - 12px */
+/* 3. 內文 (Body) - 16px */
 body, p, span, div, label, input, select, option, textarea, button, td, th, li, a,
 .ui-body, .text-xs, [class*="text-xs"],
 [class*="text-[9px]"], [class*="text-[10px]"], [class*="text-[11px]"], [class*="text-[12px]"],
 .font-mono {
-  font-size: 12px !important;
+  font-size: 16px !important;
   line-height: 1.4 !important;
 }
 
-/* 2. 次標題 (Subtitle) - 13.5px */
+/* 2. 次標題 (Subtitle) - 18px */
 h4, h5, h6, .ui-subtitle,
 .text-sm, [class*="text-sm"],
 .tab-btn, .subtab-btn {
-  font-size: 13.5px !important;
+  font-size: 18px !important;
   line-height: 1.4 !important;
 }
 
-/* 1. 主標題 (Title) - 16px */
+/* 1. 主標題 (Title) - 20px */
 h1, h2, h3, .ui-title,
 .text-base, .text-lg, .text-xl, .text-2xl, .text-3xl,
 [class*="text-base"], [class*="text-lg"], [class*="text-xl"], [class*="text-2xl"],
 .modal-title, .company-title {
-  font-size: 16px !important;
+  font-size: 20px !important;
   line-height: 1.4 !important;
 }
 
 .pv-viewer-title {
   font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Heiti TC", sans-serif !important;
   font-weight: 700 !important;
-  font-size: 14.08px !important;
+  font-size: 18px !important;
   line-height: 1.4 !important;
   -webkit-text-stroke: 1.5px #003366;
   paint-order: stroke fill;
@@ -184,7 +184,7 @@ h1, h2, h3, .ui-title,
 
 /* Sidebar */
 .cad-sidebar {
-  width: 340px;
+  width: 360px;
   height: 100%;
   background: var(--sidebar-bg);
   border-right: 1px solid var(--border-main);
@@ -273,7 +273,7 @@ h1, h2, h3, .ui-title,
   border: 1px solid var(--border-main);
   border-radius: 8px;
   box-shadow: 0 20px 25px -5px rgba(6, 14, 24, 0.35);
-  min-width: 230px;
+  min-width: 280px;
   overflow: hidden;
   user-select: none;
 }

@@ -9,6 +9,7 @@ import {
   matMul,
   ocsToWcsMatrix,
   parseOle2FrameBinary,
+  resolveHatchArcAngles,
   rgbIntToHex,
   round4,
   tessellateBulge,
@@ -731,11 +732,11 @@ export function parseDxfClientSide(
                   else if (k_ === '51') aea = toFloat(v_, 360);
                   else if (k_ === '73') accw = toInt(v_, 1);
                 }
-                const sRad = (asa * Math.PI) / 180;
-                const eRad = (aea * Math.PI) / 180;
-                let sw = accw ? eRad - sRad : -(sRad - eRad);
-                if (accw && sw <= 0) sw += Math.PI * 2;
-                if (!accw && sw >= 0) sw -= Math.PI * 2;
+                const { start: sRad, sweep: sw } = resolveHatchArcAngles(
+                  (asa * Math.PI) / 180,
+                  (aea * Math.PI) / 180,
+                  Boolean(accw)
+                );
                 const steps = Math.max(6, Math.min(24, Math.ceil(Math.abs(sw) / (Math.PI / 12))));
                 for (let st = 0; st <= steps; st++) {
                   const th = sRad + sw * (st / steps);
@@ -756,11 +757,11 @@ export function parseDxfClientSide(
                   else if (k_ === '51') eep = toFloat(v_, 360);
                   else if (k_ === '73') eccw = toInt(v_, 1);
                 }
-                const sRad = (esp * Math.PI) / 180;
-                const eRad = (eep * Math.PI) / 180;
-                let sw = eccw ? eRad - sRad : -(sRad - eRad);
-                if (eccw && sw <= 0) sw += Math.PI * 2;
-                if (!eccw && sw >= 0) sw -= Math.PI * 2;
+                const { start: sRad, sweep: sw } = resolveHatchArcAngles(
+                  (esp * Math.PI) / 180,
+                  (eep * Math.PI) / 180,
+                  Boolean(eccw)
+                );
                 const steps = 24;
                 for (let st = 0; st <= steps; st++) {
                   const th = sRad + sw * (st / steps);
@@ -969,11 +970,21 @@ export function parseDxfClientSide(
     if (z > maxZ) maxZ = z;
   };
 
-  const resolveColor = (ent: RawEntity, parentColor: string | null, effLayer: string): string => {
-    if (ent.tc !== null) return rgbIntToHex(ent.tc);
-    if (ent.color === 0) return parentColor || layers[effLayer]?.color || '#ffffff';
-    if (ent.color !== 256) return aciHex(ent.color);
-    return layers[effLayer]?.color || '#ffffff';
+  const resolveColor = (
+    ent: RawEntity,
+    parentColor: string | null,
+    parentIsByLayer: boolean,
+    effLayer: string
+  ): { color: string; isByLayer: boolean } => {
+    if (ent.tc !== null) return { color: rgbIntToHex(ent.tc), isByLayer: false };
+    if (ent.color === 0) {
+      return {
+        color: parentColor || layers[effLayer]?.color || '#ffffff',
+        isByLayer: parentColor ? parentIsByLayer : true
+      };
+    }
+    if (ent.color !== 256) return { color: aciHex(ent.color), isByLayer: false };
+    return { color: layers[effLayer]?.color || '#ffffff', isByLayer: true };
   };
 
   const emitOle = (ent: RawEntity, m: Mat34 | null, effLayer: string) => {
@@ -1013,6 +1024,7 @@ export function parseDxfClientSide(
     m: Mat34 | null,
     parentLayer: string | null,
     parentColor: string | null,
+    parentIsByLayer: boolean,
     depth: number
   ) => {
     if (depth > 12) return;
@@ -1022,7 +1034,16 @@ export function parseDxfClientSide(
     if (!layers[effLayer]) {
       layers[effLayer] = { name: effLayer, color: '#ffffff', is_on: true, is_locked: false, linetype: 'Continuous' };
     }
-    const color = resolveColor(ent, parentColor, effLayer);
+    const { color, isByLayer } = resolveColor(ent, parentColor, parentIsByLayer, effLayer);
+    const prevCounts = [
+      linesOut.length,
+      circlesOut.length,
+      arcsOut.length,
+      polylinesOut.length,
+      facesOut.length,
+      textsOut.length,
+      hatchesOut.length
+    ];
 
     let em = m;
     if (ent.ext && !['INSERT', 'DIMENSION', 'LINE', 'SPLINE', 'LEADER'].includes(etype)) {
@@ -1330,11 +1351,11 @@ export function parseDxfClientSide(
           const tmat: Mat34 = [1, 0, 0, -bx, 0, 1, 0, -by, 0, 0, 1, -bz];
           dm = m ? matMul(m, tmat) : tmat;
         }
-        for (const be of blk.entities) emitEntity(be, dm, effLayer, color, depth + 1);
+        for (const be of blk.entities) emitEntity(be, dm, effLayer, color, isByLayer, depth + 1);
       }
     } else if (etype === 'INSERT') {
       for (const at of (ent.attribs as RawEntity[]) || []) {
-        emitEntity(at, m, effLayer, color, depth + 1);
+        emitEntity(at, m, effLayer, color, isByLayer, depth + 1);
       }
       const blk = blocks.get(ent.block || '');
       if (!blk || !blk.entities.length) return;
@@ -1357,7 +1378,7 @@ export function parseDxfClientSide(
           }
           const localM = insertMatrix(px, py, iz, sx, sy, sz, rot, bx, by, bz, ent.ext);
           const worldM = m ? matMul(m, localM) : localM;
-          for (const be of blk.entities) emitEntity(be, worldM, effLayer, color, depth + 1);
+          for (const be of blk.entities) emitEntity(be, worldM, effLayer, color, isByLayer, depth + 1);
         }
       }
     } else if (etype === 'OLE2FRAME') {
@@ -1380,10 +1401,21 @@ export function parseDxfClientSide(
       });
       polylinesOut.push({ id: eid, type: 'LWPOLYLINE', layer: effLayer, color: '#64748b', is_closed: true, points: pts });
     }
+
+    if (etype !== 'INSERT' && etype !== 'DIMENSION') {
+      const lists = [linesOut, circlesOut, arcsOut, polylinesOut, facesOut, textsOut, hatchesOut];
+      for (let li = 0; li < lists.length; li++) {
+        const arr = lists[li];
+        for (let k = prevCounts[li]; k < arr.length; k++) {
+          arr[k].color_bylayer = isByLayer;
+          arr[k].linetype = 'ByLayer';
+        }
+      }
+    }
   };
 
   for (const ent of mspEntities) {
-    emitEntity(ent, null, null, null, 0);
+    emitEntity(ent, null, null, null, true, 0);
   }
 
   if (!Number.isFinite(minX)) {

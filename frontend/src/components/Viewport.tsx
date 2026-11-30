@@ -8,6 +8,7 @@ interface ViewportProps {
   modelData: CadModelData | null;
   selectedObject?: SelectedCadObject | null;
   onObjectSelected: (obj: SelectedCadObject | null) => void;
+  onSelectionCountChange?: (count: number) => void;
   onContextMenuOpen: (x: number, y: number, obj: SelectedCadObject | null) => void;
   isSectionOn: boolean;
   isMeasureOn: boolean;
@@ -17,6 +18,8 @@ interface ViewportProps {
   isLoading: boolean;
   isDragging?: boolean;
   currentFilePath?: string;
+  interactionMode?: 'select' | 'boxselect' | 'orbit' | 'pan' | 'zoomwindow' | 'printwindow';
+  selectedCount?: number;
   printRatioMode?: 'free' | 'a_landscape' | 'a_portrait';
   onPrintWindowComplete?: (rect: { left: number; top: number; width: number; height: number }) => void;
   onModeExit?: () => void;
@@ -26,6 +29,7 @@ interface ViewportProps {
 export const Viewport: React.FC<ViewportProps> = ({
   modelData,
   onObjectSelected,
+  onSelectionCountChange,
   onContextMenuOpen,
   isSectionOn,
   isMeasureOn,
@@ -35,6 +39,8 @@ export const Viewport: React.FC<ViewportProps> = ({
   isLoading,
   isDragging = false,
   currentFilePath,
+  interactionMode = 'select',
+  selectedCount = 0,
   printRatioMode = 'free',
   onPrintWindowComplete,
   onModeExit,
@@ -44,23 +50,37 @@ export const Viewport: React.FC<ViewportProps> = ({
   const [sectionDist, setSectionDist] = useState(0);
   const [sectionAxis, setSectionAxis] = useState<'x' | 'y' | 'z'>('z');
   const [zoomRect, setZoomRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const [selectBoxRect, setSelectBoxRect] = useState<{ left: number; top: number; width: number; height: number; crossing: boolean } | null>(null);
   const [printRect, setPrintRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const [measureHover, setMeasureHover] = useState<MeasureHoverState | null>(null);
   const onPrintWindowCompleteRef = useRef(onPrintWindowComplete);
-  onPrintWindowCompleteRef.current = onPrintWindowComplete;
+  const onObjectSelectedRef = useRef(onObjectSelected);
+  const onSelectionCountChangeRef = useRef(onSelectionCountChange);
+  const onContextMenuOpenRef = useRef(onContextMenuOpen);
+  const onModeExitRef = useRef(onModeExit);
+
+  useEffect(() => {
+    onPrintWindowCompleteRef.current = onPrintWindowComplete;
+    onObjectSelectedRef.current = onObjectSelected;
+    onSelectionCountChangeRef.current = onSelectionCountChange;
+    onContextMenuOpenRef.current = onContextMenuOpen;
+    onModeExitRef.current = onModeExit;
+  });
 
   useEffect(() => {
     if (!canvasHostRef.current) return;
 
     const manager = new CadSceneManager(canvasHostRef.current, {
-      onObjectSelected,
-      onContextMenuOpen,
+      onObjectSelected: (obj) => onObjectSelectedRef.current(obj),
+      onSelectionCountChange: (count) => onSelectionCountChangeRef.current?.(count),
+      onContextMenuOpen: (x, y, obj) => onContextMenuOpenRef.current(x, y, obj),
       onMeasureResult,
       onMeasureHover: (st) => setMeasureHover(st),
       onZoomWindowChange: (rect) => setZoomRect(rect),
+      onSelectBoxChange: (rect) => setSelectBoxRect(rect),
       onPrintWindowChange: (rect) => setPrintRect(rect),
       onPrintWindowComplete: (rect) => onPrintWindowCompleteRef.current?.(rect),
-      onModeExit: () => onModeExit?.()
+      onModeExit: () => onModeExitRef.current?.()
     });
     sceneManagerRef.current = manager;
 
@@ -118,6 +138,34 @@ export const Viewport: React.FC<ViewportProps> = ({
             height: `${zoomRect.height}px`
           }}
         />
+      )}
+
+      {/* A-key Multi-Select / Box Select Marquee */}
+      {selectBoxRect && (
+        <div
+          className={`absolute z-30 pointer-events-none border-2 ${
+            selectBoxRect.crossing
+              ? 'border-dashed border-emerald-400 bg-emerald-400/15 shadow-[0_0_12px_rgba(52,211,153,0.35)]'
+              : 'border-solid border-sky-400 bg-sky-400/15 shadow-[0_0_12px_rgba(56,189,248,0.35)]'
+          }`}
+          style={{
+            left: `${selectBoxRect.left}px`,
+            top: `${selectBoxRect.top}px`,
+            width: `${selectBoxRect.width}px`,
+            height: `${selectBoxRect.height}px`
+          }}
+        />
+      )}
+
+      {/* Box Select Mode Banner */}
+      {interactionMode === 'boxselect' && (
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 pointer-events-none px-3 py-1.5 rounded-lg bg-slate-900/90 border border-cyan-500/70 text-xs text-cyan-200 shadow-lg flex items-center gap-2">
+          <span className="inline-block w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+          <span>
+            選取模式 (A)：單點或拖曳框選圖元
+            {selectedCount > 0 ? `（已選 ${selectedCount} 個，按右鍵可切換為依圖層）` : '（左→右全包覆 / 右→左碰觸，Esc 退出）'}
+          </span>
+        </div>
       )}
 
       {/* Print Region Selection Marquee */}

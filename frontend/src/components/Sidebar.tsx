@@ -177,8 +177,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         style={{ backgroundColor: selectedObject.color }}
                       />
                       <span>{selectedObject.color}</span>
+                      <span className={`text-[10px] ${selectedObject.color_bylayer !== false ? 'text-cyan-400' : 'text-amber-400'}`}>
+                        {selectedObject.color_bylayer !== false ? '(依圖層)' : '(非依圖層)'}
+                      </span>
                     </div>
                   </div>
+                  {selectedObject.linetype && (
+                    <div>
+                      <span className="text-slate-500 block">線型 (Linetype)</span>
+                      <span className="font-mono text-slate-200">{selectedObject.linetype}</span>
+                    </div>
+                  )}
                 </div>
 
                 {selectedObject.position && (
