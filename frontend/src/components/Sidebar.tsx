@@ -316,7 +316,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Bottom-left version indicator */}
       <div className="px-3 py-1.5 border-t border-[var(--border-main)] text-[11px] text-[var(--text-secondary)] flex items-center justify-between select-none shrink-0">
-        <span>v1.0</span>
+        <span>v1.1</span>
       </div>
 
       {/* AutoCAD Index Color (ACI 1-255) Picker Modal */}
