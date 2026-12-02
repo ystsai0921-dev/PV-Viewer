@@ -2,33 +2,33 @@
 @import "tailwindcss";
 
 :root {
-  --app-bg: #0d1f35;
-  --toolbar-bg: #102640;
-  --sidebar-bg: #0a1626;
-  --card-bg: #0a1626;
-  --surface-recessed: rgba(10, 22, 38, 0.9);
-  --border-main: #17365c;
-  --border-hover: #1f487a;
-  --text-primary: #e2e8f0;
-  --text-secondary: #94a3b8;
-  --btn-hover-bg: #17365c;
-  --accent: #38bdf8;
-  --accent-solid: #0284c7;
+  --app-bg: #1f1515;
+  --toolbar-bg: #2b1d1d;
+  --sidebar-bg: #241818;
+  --card-bg: #2b1d1d;
+  --surface-recessed: rgba(31, 21, 21, 0.92);
+  --border-main: #5c3333;
+  --border-hover: #984848;
+  --text-primary: #f2eeee;
+  --text-secondary: #c0a5a5;
+  --btn-hover-bg: #3d2828;
+  --accent: #36e28c;
+  --accent-solid: #984848;
 }
 
 .theme-light {
-  --app-bg: #eef2f6;
+  --app-bg: #f2eeee;
   --toolbar-bg: #ffffff;
-  --sidebar-bg: #f8fafc;
+  --sidebar-bg: #f2eeee;
   --card-bg: #ffffff;
-  --surface-recessed: rgba(241, 245, 249, 0.95);
-  --border-main: #cbd5e1;
-  --border-hover: #94a3b8;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --btn-hover-bg: #e2e8f0;
-  --accent: #0284c7;
-  --accent-solid: #0284c7;
+  --surface-recessed: rgba(242, 238, 238, 0.95);
+  --border-main: #d4a5a5;
+  --border-hover: #984848;
+  --text-primary: #2b1d1d;
+  --text-secondary: #6e4b4b;
+  --btn-hover-bg: #e6dada;
+  --accent: #1ca862;
+  --accent-solid: #984848;
 }
 
 * {
@@ -79,9 +79,27 @@ h4, h5, h6, .ui-subtitle,
 h1, h2, h3, .ui-title,
 .text-base, .text-lg, .text-xl, .text-2xl, .text-3xl,
 [class*="text-base"], [class*="text-lg"], [class*="text-xl"], [class*="text-2xl"],
-.modal-title, .company-title {
+.modal-title {
   font-size: 20px !important;
   line-height: 1.4 !important;
+}
+
+.company-title {
+  font-size: 22px !important;
+  line-height: 1.15 !important;
+  letter-spacing: 0.04em;
+}
+
+.company-subtitle {
+  font-size: 12px !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0.02em;
+}
+
+.copyright-notice {
+  font-size: 10.5px !important;
+  line-height: 1.2 !important;
+  white-space: nowrap;
 }
 
 .pv-viewer-title {
@@ -212,13 +230,13 @@ h1, h2, h3, .ui-title,
 
 .tab-btn:hover {
   color: var(--text-primary);
-  background: rgba(56, 189, 248, 0.08);
+  background: rgba(54, 226, 140, 0.08);
 }
 
 .tab-btn.active {
   color: var(--accent);
   border-bottom-color: var(--accent);
-  background: rgba(56, 189, 248, 0.08);
+  background: rgba(54, 226, 140, 0.08);
 }
 
 .badge {
@@ -232,37 +250,37 @@ h1, h2, h3, .ui-title,
 
 /* Light mode text & surface overrides for child panels */
 .theme-light .tab-btn {
-  color: #e2e8f0;
+  color: var(--text-secondary);
 }
 
 .theme-light .tab-btn:hover {
-  color: #ffffff;
+  color: var(--text-primary);
 }
 
 .theme-light .tab-btn.active {
-  color: #38bdf8;
+  color: var(--accent);
 }
 
 .theme-light .cad-sidebar .text-slate-200,
 .theme-light .cad-sidebar .text-slate-300,
 .theme-light .cad-sidebar .text-white {
-  color: #0f172a;
+  color: #2b1d1d;
 }
 
 .theme-light .cad-sidebar .text-slate-400,
 .theme-light .cad-sidebar .text-slate-500 {
-  color: #475569;
+  color: #6e4b4b;
 }
 
 .theme-light .cad-sidebar .bg-slate-900,
 .theme-light .cad-sidebar .bg-slate-900\/80,
 .theme-light .cad-sidebar .bg-slate-800 {
   background-color: #ffffff;
-  border-color: #cbd5e1;
+  border-color: #d4a5a5;
 }
 
 .theme-light .company-title {
-  color: #0f172a !important;
+  color: #2b1d1d !important;
 }
 
 /* Context Menu */

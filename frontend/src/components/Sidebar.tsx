@@ -56,7 +56,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside className="cad-sidebar">
       {/* Tab navigation */}
-      <div className="flex border-b border-slate-800 bg-slate-900/90 text-xs">
+      <div className="flex border-b border-[var(--border-main)] bg-[var(--toolbar-bg)] text-xs">
         <button
           className={`tab-btn ${activeTab === 'layers' ? 'active' : ''}`}
           onClick={() => setActiveTab('layers')}
@@ -74,7 +74,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           <Info className="w-3.5 h-3.5" />
           <span>屬性</span>
-          {selectedObject && <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping" />}
+          {selectedObject && <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-ping" />}
         </button>
 
         {isSolidWorks && (
@@ -97,7 +97,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Tab Content */}
-      <div className="flex-1 overflow-y-auto p-3 text-xs text-slate-300">
+      <div className="flex-1 overflow-y-auto p-3 text-xs text-[var(--text-primary)]">
         {/* 1. Layers Tab */}
         {activeTab === 'layers' && (
           <div className="space-y-1">
@@ -158,10 +158,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div>
             <div className="text-slate-400 font-semibold mb-2">選取物件屬性</div>
             {selectedObject ? (
-              <div className="space-y-2 bg-slate-800/90 p-3 rounded border border-cyan-800/60 shadow-lg shadow-cyan-950/20">
-                <div className="flex items-center justify-between border-b border-slate-700 pb-1.5">
-                  <span className="text-cyan-300 font-bold uppercase">{selectedObject.type}</span>
-                  <span className="font-mono text-[10px] text-slate-400">{selectedObject.id}</span>
+              <div className="space-y-2 bg-[var(--card-bg)] p-3 rounded border border-[var(--border-main)] shadow-lg">
+                <div className="flex items-center justify-between border-b border-[var(--border-main)] pb-1.5">
+                  <span className="text-[var(--accent)] font-bold uppercase">{selectedObject.type}</span>
+                  <span className="font-mono text-[10px] text-[var(--text-secondary)]">{selectedObject.id}</span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
@@ -191,9 +191,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
 
                 {selectedObject.position && (
-                  <div className="pt-2 border-t border-slate-700/60">
-                    <span className="text-slate-500 block mb-1">點擊世界座標 (X, Y, Z)</span>
-                    <div className="font-mono bg-slate-900 px-2 py-1 rounded text-[11px] text-cyan-400">
+                  <div className="pt-2 border-t border-[var(--border-main)]">
+                    <span className="text-[var(--text-secondary)] block mb-1">點擊世界座標 (X, Y, Z)</span>
+                    <div className="font-mono bg-[var(--surface-recessed)] px-2 py-1 rounded text-[11px] text-[var(--accent)]">
                       X: {selectedObject.position[0].toFixed(2)}, Y: {selectedObject.position[1].toFixed(2)}, Z: {selectedObject.position[2].toFixed(2)}
                     </div>
                   </div>
@@ -209,8 +209,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 )}
               </div>
             ) : (
-              <div className="p-4 text-center text-slate-500 border border-dashed border-slate-800 rounded">
-                滑鼠<kbd className="kbd text-cyan-400 mx-1">左鍵</kbd>點選 3D 視窗中的圖元以檢視詳細尺寸與屬性。
+              <div className="p-4 text-center text-[var(--text-secondary)] border border-dashed border-[var(--border-main)] rounded">
+                滑鼠<kbd className="kbd text-[var(--accent)] mx-1">左鍵</kbd>點選 3D 視窗中的圖元以檢視詳細尺寸與屬性。
               </div>
             )}
           </div>
@@ -314,9 +314,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
 
-      {/* Bottom-left version indicator */}
-      <div className="px-3 py-1.5 border-t border-[var(--border-main)] text-[11px] text-[var(--text-secondary)] flex items-center justify-between select-none shrink-0">
-        <span>v1.1</span>
+      {/* Bottom-left copyright notice */}
+      <div className="px-3 py-1.5 border-t border-[var(--border-main)] text-[var(--text-secondary)] flex items-center select-none shrink-0">
+        <span className="copyright-notice">&copy; 2026 Eco Glisten Co., Ltd. All Rights Reserved.</span>
       </div>
 
       {/* AutoCAD Index Color (ACI 1-255) Picker Modal */}

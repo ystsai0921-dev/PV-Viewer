@@ -110,7 +110,7 @@ export class CadSceneManager {
 
     // 1. Scene
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0a1626); // PV 3D Deep Navy CAD background
+    this.scene.background = new THREE.Color(0x1f1515); // Dried-rose dark CAD background
 
     // 2. Cameras
     const width = container.clientWidth || window.innerWidth;
@@ -1790,8 +1790,8 @@ export class CadSceneManager {
     this.globalGridHelper = new THREE.GridHelper(
       globalSize,
       60,
-      isLight ? 0xdbe3ec : 0x132b47,
-      isLight ? 0xeef2f6 : 0x0d1f35
+      isLight ? 0xe3d6d6 : 0x362424,
+      isLight ? 0xebe0e0 : 0x291b1b
     );
     this.globalGridHelper.rotation.x = Math.PI / 2;
     this.globalGridHelper.position.set(center.x, center.y, zBase - 0.05);
@@ -1801,8 +1801,8 @@ export class CadSceneManager {
     this.gridHelper = new THREE.GridHelper(
       primarySize,
       120,
-      isLight ? 0xcbd5e1 : 0x1f487a,
-      isLight ? 0xe2e8f0 : 0x102640
+      isLight ? 0xd4a5a5 : 0x4d3131,
+      isLight ? 0xe5d9d9 : 0x312020
     );
     this.gridHelper.rotation.x = Math.PI / 2;
     this.gridHelper.position.set(center.x, center.y, zBase);
@@ -1906,7 +1906,7 @@ export class CadSceneManager {
   public setTheme(theme: 'dark' | 'light') {
     this.currentTheme = theme;
     const isLight = theme === 'light';
-    this.scene.background = new THREE.Color(isLight ? 0xf8fafc : 0x0a1626);
+    this.scene.background = new THREE.Color(isLight ? 0xf2eeee : 0x1f1515);
 
     // Refresh grid colors using cached bounding box (O(1))
     const box = this.cachedModelBox ? this.cachedModelBox.clone() : new THREE.Box3().setFromObject(this.modelGroup);

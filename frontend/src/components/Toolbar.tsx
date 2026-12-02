@@ -96,14 +96,14 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           <img
             src="/images/logo_web.png"
             alt="曜昇綠能股份有限公司 Logo"
-            className="h-9 object-contain drop-shadow"
+            className="h-10 object-contain drop-shadow"
           />
           <div className="text-left hidden md:block">
-            <div className="company-title text-white group-hover:text-sky-400 transition tracking-wide leading-tight">
+            <div className="company-title text-[var(--text-primary)] group-hover:text-[var(--accent)] transition">
               曜昇綠能股份有限公司
             </div>
-            <div className="text-slate-400 tracking-wider leading-tight">
-              ECO GLISTEN CO., LTD.
+            <div className="company-subtitle text-[var(--text-secondary)]">
+              Eco Glisten Co., Ltd.
             </div>
           </div>
         </a>
@@ -307,23 +307,21 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           aria-label="切換亮暗版面"
         >
           <span className="flex w-full items-center justify-between px-1 pointer-events-none">
-            <Moon className={`w-3.5 h-3.5 ${theme === 'dark' ? 'text-sky-400' : 'text-slate-400'}`} />
-            <Sun className={`w-3.5 h-3.5 ${theme === 'light' ? 'text-amber-500' : 'text-slate-500'}`} />
+            <Moon className={`w-3.5 h-3.5 ${theme === 'dark' ? 'text-[#36e28c]' : 'text-[#c0a5a5]'}`} />
+            <Sun className={`w-3.5 h-3.5 ${theme === 'light' ? 'text-[#984848]' : 'text-[#c0a5a5]'}`} />
           </span>
           <span
             className={`absolute top-1/2 -translate-y-1/2 left-[6px] w-[13px] h-[13px] rounded-full shadow transition-transform duration-200 ${
               theme === 'light'
-                ? 'translate-x-[29px] bg-amber-400/90'
-                : 'translate-x-0 bg-sky-500/90'
+                ? 'translate-x-[29px] bg-[#984848]'
+                : 'translate-x-0 bg-[#36e28c]'
             }`}
           />
         </button>
       </div>
 
-      {/* Right Copyright Notice */}
-      <div className="hidden lg:flex items-center text-[11px] text-slate-400/60 select-none shrink-0">
-        &copy; 2026 Eco Glisten Co., Ltd.
-      </div>
+      {/* Right Spacer to keep middle toolbar centered */}
+      <div className="hidden lg:block shrink-0" aria-hidden="true" />
     </header>
   );
 };

@@ -123,7 +123,7 @@ export const Viewport: React.FC<ViewportProps> = ({
   }, [isMeasureOn]);
 
   return (
-    <div className="relative w-full h-full overflow-hidden select-none bg-[#0a1626]">
+    <div className="relative w-full h-full overflow-hidden select-none bg-[var(--app-bg)]">
       {/* Dedicated Three.js canvas container */}
       <div ref={canvasHostRef} className="absolute inset-0 w-full h-full pointer-events-auto" />
 
@@ -189,27 +189,24 @@ export const Viewport: React.FC<ViewportProps> = ({
         </div>
       )}
 
-      {/* PV Viewer Logo & Title Top-Left of Viewport Window */}
-      <div className="absolute top-4 left-4 z-10 pointer-events-none flex flex-col items-center gap-1.5 select-none">
+      {/* PV Viewer Logo Top-Left of Viewport Window */}
+      <div className="absolute top-4 left-4 z-10 pointer-events-none flex items-center select-none">
         <img
           src="/images/pv_viewer_logo.svg"
           alt="PV Viewer Logo"
           className="w-14 h-14 object-contain"
         />
-        <span className="pv-viewer-title text-sky-400 tracking-wider">
-          PV Viewer
-        </span>
       </div>
 
       {/* Empty state prompt when no file loaded */}
       {!modelData && !isLoading && !isDragging && (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center pointer-events-none">
-          <div className="bg-slate-900/75 border border-slate-700/80 px-8 py-6 rounded-2xl backdrop-blur-sm flex flex-col items-center gap-3 text-center shadow-2xl">
-            <UploadCloud className="w-10 h-10 text-cyan-400/80" />
-            <div className="text-slate-200 text-sm font-medium">
+          <div className="bg-[var(--card-bg)]/90 border border-[var(--border-main)] px-8 py-6 rounded-2xl backdrop-blur-sm flex flex-col items-center gap-3 text-center shadow-2xl">
+            <UploadCloud className="w-10 h-10 text-[var(--accent)]" />
+            <div className="text-[var(--text-primary)] text-sm font-medium">
               請將圖檔拖曳至此視窗中，或點擊上方「開啟圖檔」
             </div>
-            <div className="text-slate-400 text-xs">
+            <div className="text-[var(--text-secondary)] text-xs">
               支援格式：.dwg / .dxf / .dwf / .dwfx / .dws / .dwt / .step / .stp / .glb / .stl / .sldasm / .slddrw / .sldprt
             </div>
           </div>
@@ -462,23 +459,28 @@ export const Viewport: React.FC<ViewportProps> = ({
       )}
 
       {/* HUD Info Bottom-Left */}
-      <div className="absolute bottom-3 left-3 z-10 text-[11px] text-slate-400 pointer-events-none bg-[#060e18]/85 px-2.5 py-1.5 rounded border border-[#17365c] backdrop-blur-sm">
-        <div>視角控制: <span className="text-slate-200">中鍵 Orbit ｜ Shift+中鍵 Pan ｜ 滾輪 Zoom</span></div>
-        <div>互動: <span className="text-sky-400">左鍵 拾取圖元</span> ｜ <span className="text-amber-400">右鍵 擴充功能視窗</span></div>
+      <div className="absolute bottom-3 left-3 z-10 text-[11px] text-[var(--text-secondary)] pointer-events-none bg-[var(--surface-recessed)] px-2.5 py-1.5 rounded border border-[var(--border-main)] backdrop-blur-sm">
+        <div>視角控制: <span className="text-[var(--text-primary)]">中鍵 Orbit ｜ Shift+中鍵 Pan ｜ 滾輪 Zoom</span></div>
+        <div>互動: <span className="text-[var(--accent)]">左鍵 拾取圖元</span> ｜ <span className="text-[#d4a5a5]">右鍵 擴充功能視窗</span></div>
       </div>
 
-      {/* File Full Path / Name Display Bottom-Right */}
-      {(currentFilePath || modelData?.filename) && (
-        <div
-          className="absolute bottom-3 right-3 z-10 flex items-center gap-2 text-[12px] text-slate-200 bg-[#060e18]/85 px-3 py-1.5 rounded border border-[#17365c] backdrop-blur-sm max-w-[60vw] shadow-lg"
-          title={currentFilePath || modelData?.filename}
-        >
-          <FileText className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-          <span className="break-all select-text">
-            {currentFilePath || modelData?.filename}
-          </span>
+      {/* Bottom-Right: File Full Path / Name Display & Version Indicator */}
+      <div className="absolute bottom-3 right-3 z-10 flex items-center gap-2">
+        {(currentFilePath || modelData?.filename) && (
+          <div
+            className="flex items-center gap-2 text-[12px] text-[var(--text-primary)] bg-[var(--surface-recessed)] px-3 py-1.5 rounded border border-[var(--border-main)] backdrop-blur-sm max-w-[55vw] shadow-lg"
+            title={currentFilePath || modelData?.filename}
+          >
+            <FileText className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+            <span className="break-all select-text">
+              {currentFilePath || modelData?.filename}
+            </span>
+          </div>
+        )}
+        <div className="text-[11px] text-[var(--text-secondary)] bg-[var(--surface-recessed)] px-2 py-1 rounded border border-[var(--border-main)] backdrop-blur-sm select-none pointer-events-none shrink-0">
+          v1.2
         </div>
-      )}
+      </div>
     </div>
   );
 };
