@@ -428,3 +428,8 @@ h1, h2, h3, .ui-title,
 .pdf-wb-input:focus {
   border-color: var(--accent);
 }
+
+.pdf-wb-overlay-text {
+  font-size: var(--overlay-font-size, 14px) !important;
+  line-height: 1.25 !important;
+}

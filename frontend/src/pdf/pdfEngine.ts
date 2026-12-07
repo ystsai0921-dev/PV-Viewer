@@ -1,5 +1,15 @@
-import { PDFDocument, degrees } from 'pdf-lib';
-import type { PdfPageItem, PdfSourceDoc } from './pdfTypes';
+import { PDFDocument, StandardFonts, degrees, rgb, type PDFPage } from 'pdf-lib';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import type {
+  PdfEraseEdit,
+  PdfMosaicEdit,
+  PdfPageItem,
+  PdfSourceDoc,
+  PdfWatermarkConfig
+} from './pdfTypes';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 export interface PageRangeParseResult {
   indices: number[];
@@ -90,13 +100,347 @@ export async function inspectPdfBytes(bytes: Uint8Array): Promise<{ pageCount: n
   }
 }
 
+function hexToRgb(hex: string) {
+  const clean = hex.replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+  const num = parseInt(full, 16);
+  const r = ((num >> 16) & 255) / 255;
+  const g = ((num >> 8) & 255) / 255;
+  const b = (num & 255) / 255;
+  return rgb(r, g, b);
+}
+
 /**
- * Losslessly compose a new PDF from the ordered list of PdfPageItems.
+ * Render Traditional Chinese / Unicode text onto a high-DPI transparent PNG
+ * so it embeds cleanly in pdf-lib without a 15 MB external font file and works 100% offline.
+ */
+function renderTextToPngBytes(
+  text: string,
+  fontSizePt: number,
+  color: string,
+  maxWidthPt?: number
+): { pngBytes: Uint8Array; widthPt: number; heightPt: number } {
+  const dpiScale = 4;
+  const fontPx = Math.max(8, fontSizePt) * dpiScale;
+  const lineHeightPx = fontPx * 1.28;
+  const fontFamily = '"Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Heiti TC", sans-serif';
+
+  const measureCanvas = document.createElement('canvas');
+  const mCtx = measureCanvas.getContext('2d')!;
+  mCtx.font = `600 ${fontPx}px ${fontFamily}`;
+
+  const rawLines = text.split(/\r?\n/);
+  const wrappedLines: string[] = [];
+  const maxWidthPx = maxWidthPt ? Math.max(40, maxWidthPt * dpiScale) : Infinity;
+
+  for (const rawLine of rawLines) {
+    if (!Number.isFinite(maxWidthPx) || mCtx.measureText(rawLine).width <= maxWidthPx) {
+      wrappedLines.push(rawLine);
+      continue;
+    }
+    let current = '';
+    for (const ch of rawLine) {
+      const candidate = current + ch;
+      if (current && mCtx.measureText(candidate).width > maxWidthPx) {
+        wrappedLines.push(current);
+        current = ch;
+      } else {
+        current = candidate;
+      }
+    }
+    if (current) wrappedLines.push(current);
+  }
+
+  const lines = wrappedLines.length > 0 ? wrappedLines : [''];
+  let maxMeasuredW = 0;
+  for (const line of lines) {
+    maxMeasuredW = Math.max(maxMeasuredW, mCtx.measureText(line).width);
+  }
+
+  const padPx = Math.ceil(fontPx * 0.25);
+  const canvasW = Math.max(16, Math.ceil(maxMeasuredW + padPx * 2));
+  const canvasH = Math.max(16, Math.ceil(lines.length * lineHeightPx + padPx * 2));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = canvasW;
+  canvas.height = canvasH;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, canvasW, canvasH);
+  ctx.font = `600 ${fontPx}px ${fontFamily}`;
+  ctx.fillStyle = color;
+  ctx.textBaseline = 'top';
+
+  lines.forEach((line, idx) => {
+    ctx.fillText(line, padPx, padPx + idx * lineHeightPx);
+  });
+
+  const dataUrl = canvas.toDataURL('image/png');
+  const base64 = dataUrl.split(',')[1];
+  const binary = atob(base64);
+  const pngBytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    pngBytes[i] = binary.charCodeAt(i);
+  }
+
+  canvas.width = 0;
+  canvas.height = 0;
+  measureCanvas.width = 0;
+  measureCanvas.height = 0;
+
+  return {
+    pngBytes,
+    widthPt: canvasW / dpiScale,
+    heightPt: canvasH / dpiScale
+  };
+}
+
+/**
+ * Render a PDF page via PDF.js at high DPI and apply irreversible polygon erasures
+ * and pixel-level mosaic over all redacted regions.
+ */
+async function renderSanitizedPage(
+  sourceBytes: Uint8Array,
+  pageIndex: number,
+  additionalRotationDeg: number,
+  erases: PdfEraseEdit[],
+  mosaics: PdfMosaicEdit[]
+): Promise<{ pngBytes: Uint8Array; widthPt: number; heightPt: number }> {
+  const dataCopy = sourceBytes.slice();
+  const loadingTask = pdfjsLib.getDocument({
+    data: dataCopy,
+    cMapUrl: '/pdfjs/cmaps/',
+    cMapPacked: true,
+    standardFontDataUrl: '/pdfjs/standard_fonts/',
+    useSystemFonts: true
+  });
+
+  try {
+    const doc = await loadingTask.promise;
+    const page = await doc.getPage(pageIndex + 1);
+    const totalRot = (((page.rotate || 0) + additionalRotationDeg) % 360 + 360) % 360;
+    const baseVp = page.getViewport({ scale: 1, rotation: totalRot });
+    const maxDim = Math.max(baseVp.width, baseVp.height, 1);
+    const exportScale = Math.min(2.6, Math.max(1.5, 2100 / maxDim));
+    const vp = page.getViewport({ scale: exportScale, rotation: totalRot });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.floor(vp.width));
+    canvas.height = Math.max(1, Math.floor(vp.height));
+
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) throw new Error('無法建立馬賽克畫布');
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    await page.render({
+      canvasContext: ctx,
+      canvas,
+      viewport: vp
+    }).promise;
+    page.cleanup();
+
+    // Erase each polygon/rectangle region directly in the rasterized pixels
+    for (const er of erases) {
+      if (er.points.length < 3) continue;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(er.points[0].x * canvas.width, er.points[0].y * canvas.height);
+      for (let k = 1; k < er.points.length; k++) {
+        ctx.lineTo(er.points[k].x * canvas.width, er.points[k].y * canvas.height);
+      }
+      ctx.closePath();
+      ctx.fillStyle = er.color || '#ffffff';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Pixelate each mosaic rectangle directly in the rasterized pixels
+    for (const m of mosaics) {
+      const rx = Math.max(0, Math.floor(m.x * canvas.width));
+      const ry = Math.max(0, Math.floor(m.y * canvas.height));
+      const rw = Math.min(canvas.width - rx, Math.ceil(m.w * canvas.width));
+      const rh = Math.min(canvas.height - ry, Math.ceil(m.h * canvas.height));
+      if (rw <= 0 || rh <= 0) continue;
+
+      const step = Math.max(8, Math.round(m.blockSize * exportScale));
+      const imgData = ctx.getImageData(rx, ry, rw, rh);
+      const data = imgData.data;
+
+      for (let by = 0; by < rh; by += step) {
+        const bh = Math.min(step, rh - by);
+        for (let bx = 0; bx < rw; bx += step) {
+          const bw = Math.min(step, rw - bx);
+          let rSum = 0;
+          let gSum = 0;
+          let bSum = 0;
+          let count = 0;
+
+          for (let py = by; py < by + bh; py++) {
+            const rowOffset = py * rw * 4;
+            for (let px = bx; px < bx + bw; px++) {
+              const idx = rowOffset + px * 4;
+              rSum += data[idx];
+              gSum += data[idx + 1];
+              bSum += data[idx + 2];
+              count++;
+            }
+          }
+
+          if (count > 0) {
+            const rAvg = Math.round(rSum / count);
+            const gAvg = Math.round(gSum / count);
+            const bAvg = Math.round(bSum / count);
+            ctx.fillStyle = `rgb(${rAvg}, ${gAvg}, ${bAvg})`;
+            ctx.fillRect(rx + bx, ry + by, bw, bh);
+          }
+        }
+      }
+    }
+
+    const dataUrl = canvas.toDataURL('image/png');
+    const base64 = dataUrl.split(',')[1];
+    const binary = atob(base64);
+    const pngBytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      pngBytes[i] = binary.charCodeAt(i);
+    }
+
+    canvas.width = 0;
+    canvas.height = 0;
+
+    return {
+      pngBytes,
+      widthPt: baseVp.width,
+      heightPt: baseVp.height
+    };
+  } finally {
+    await loadingTask.destroy();
+  }
+}
+
+/**
+ * Convert visual (top-left normalized 0..1) rectangle to MediaBox coordinates,
+ * accounting for page rotation (0, 90, 180, 270 CW).
+ */
+function visualRectToMediaBox(
+  nx: number,
+  ny: number,
+  nw: number,
+  nh: number,
+  page: PDFPage
+): { x: number; y: number; width: number; height: number; rotDeg: number } {
+  const { x: mx, y: my, width: mw, height: mh } = page.getCropBox();
+  const rot = ((page.getRotation().angle % 360) + 360) % 360;
+
+  if (rot === 90) {
+    return {
+      x: mx + ny * mw,
+      y: my + nx * mh,
+      width: nh * mw,
+      height: nw * mh,
+      rotDeg: 90
+    };
+  }
+  if (rot === 180) {
+    return {
+      x: mx + (1 - nx - nw) * mw,
+      y: my + ny * mh,
+      width: nw * mw,
+      height: nh * mh,
+      rotDeg: 180
+    };
+  }
+  if (rot === 270) {
+    return {
+      x: mx + (1 - ny - nh) * mw,
+      y: my + (1 - nx - nw) * mh,
+      width: nh * mw,
+      height: nw * mh,
+      rotDeg: 270
+    };
+  }
+
+  return {
+    x: mx + nx * mw,
+    y: my + (1 - ny - nh) * mh,
+    width: nw * mw,
+    height: nh * mh,
+    rotDeg: 0
+  };
+}
+
+/**
+ * Draw an upright visual-coordinate image (e.g. CJK text or watermark) onto a potentially rotated PDF page.
+ */
+function drawVisualImage(
+  page: PDFPage,
+  embeddedImage: Awaited<ReturnType<PDFDocument['embedPng']>>,
+  nx: number,
+  ny: number,
+  imgWVisualPt: number,
+  imgHVisualPt: number,
+  opacity: number,
+  extraVisualRotateDeg = 0
+) {
+  const { x: mx, y: my, width: mw, height: mh } = page.getCropBox();
+  const pageRot = ((page.getRotation().angle % 360) + 360) % 360;
+  const visualW = pageRot === 90 || pageRot === 270 ? mh : mw;
+  const visualH = pageRot === 90 || pageRot === 270 ? mw : mh;
+
+  const cxVisual = nx * visualW;
+  const cyVisual = ny * visualH;
+
+  // Map visual center point to MediaBox coordinates
+  let mxCenter = mx + cxVisual;
+  let myCenter = my + (visualH - cyVisual);
+  if (pageRot === 90) {
+    mxCenter = mx + cyVisual;
+    myCenter = my + cxVisual;
+  } else if (pageRot === 180) {
+    mxCenter = mx + (visualW - cxVisual);
+    myCenter = my + cyVisual;
+  } else if (pageRot === 270) {
+    mxCenter = mx + (visualW - cyVisual);
+    myCenter = my + (visualH - cxVisual);
+  }
+
+  // Rotation around bottom-left corner of drawn image
+  const totalAngleDeg = (pageRot + extraVisualRotateDeg) % 360;
+  const rad = (totalAngleDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+
+  // Offset so that the image's center lands at (mxCenter, myCenter)
+  const dx = imgWVisualPt / 2;
+  const dy = imgHVisualPt / 2;
+  const xOrigin = mxCenter - (dx * cos - dy * sin);
+  const yOrigin = myCenter - (dx * sin + dy * cos);
+
+  page.drawImage(embeddedImage, {
+    x: xOrigin,
+    y: yOrigin,
+    width: imgWVisualPt,
+    height: imgHVisualPt,
+    opacity,
+    rotate: degrees(totalAngleDeg)
+  });
+}
+
+/**
+ * Losslessly compose (and apply highlights, true mosaics, text overlays, and watermarks)
+ * into a new PDF from the ordered list of PdfPageItems.
  */
 export async function composePdf(
   sources: Map<string, PdfSourceDoc>,
   pages: PdfPageItem[],
-  options?: { title?: string }
+  options?: { title?: string; watermark?: PdfWatermarkConfig }
 ): Promise<Uint8Array> {
   if (pages.length === 0) {
     throw new Error('請至少保留或選取 1 頁再進行匯出。');
@@ -104,8 +448,15 @@ export async function composePdf(
 
   const outDoc = await PDFDocument.create();
   const loadedSources = new Map<string, PDFDocument>();
+  let asciiFont: Awaited<ReturnType<PDFDocument['embedFont']>> | null = null;
 
-  // Load each referenced source document only once
+  const getAsciiFont = async () => {
+    if (!asciiFont) {
+      asciiFont = await outDoc.embedFont(StandardFonts.HelveticaBold);
+    }
+    return asciiFont;
+  };
+
   for (const item of pages) {
     if (!loadedSources.has(item.sourceId)) {
       const src = sources.get(item.sourceId);
@@ -117,30 +468,143 @@ export async function composePdf(
     }
   }
 
-  // Copy pages in exact order (batching consecutive runs from the same source for performance)
-  let i = 0;
-  while (i < pages.length) {
-    const batchSourceId = pages[i].sourceId;
-    const batchItems: PdfPageItem[] = [];
-    while (i < pages.length && pages[i].sourceId === batchSourceId) {
-      batchItems.push(pages[i]);
-      i++;
+  // Pre-render watermark PNG once if enabled
+  let watermarkPngCache: {
+    embedded: Awaited<ReturnType<PDFDocument['embedPng']>>;
+    widthPt: number;
+    heightPt: number;
+  } | null = null;
+
+  const wm = options?.watermark;
+  if (wm?.enabled && wm.text.trim()) {
+    const { pngBytes, widthPt, heightPt } = renderTextToPngBytes(
+      wm.text.trim(),
+      wm.fontSizePt,
+      wm.color
+    );
+    const embedded = await outDoc.embedPng(pngBytes);
+    watermarkPngCache = { embedded, widthPt, heightPt };
+  }
+
+  for (const item of pages) {
+    const srcDoc = loadedSources.get(item.sourceId)!;
+    const srcMeta = sources.get(item.sourceId)!;
+    const erases = item.edits?.erases ?? [];
+    const mosaics = item.edits?.mosaics ?? [];
+    let outPage: PDFPage;
+
+    if (erases.length > 0 || mosaics.length > 0) {
+      // True secure redaction/erasure: rasterize at high DPI, apply erases & pixel mosaic, embed as clean page
+      const { pngBytes, widthPt, heightPt } = await renderSanitizedPage(
+        srcMeta.bytes,
+        item.pageIndex,
+        item.rotation,
+        erases,
+        mosaics
+      );
+      const img = await outDoc.embedPng(pngBytes);
+      outPage = outDoc.addPage([widthPt, heightPt]);
+      outPage.drawImage(img, { x: 0, y: 0, width: widthPt, height: heightPt });
+    } else {
+      const [copied] = await outDoc.copyPages(srcDoc, [item.pageIndex]);
+      const delta = ((item.rotation % 360) + 360) % 360;
+      if (delta !== 0) {
+        const currentAngle = copied.getRotation().angle;
+        copied.setRotation(degrees((currentAngle + delta) % 360));
+      }
+      outPage = outDoc.addPage(copied);
     }
 
-    const srcDoc = loadedSources.get(batchSourceId)!;
-    const copiedPages = await outDoc.copyPages(
-      srcDoc,
-      batchItems.map((b) => b.pageIndex)
-    );
+    // 1. Vector Highlights
+    for (const hl of item.edits?.highlights ?? []) {
+      const box = visualRectToMediaBox(hl.x, hl.y, hl.w, hl.h, outPage);
+      outPage.drawRectangle({
+        x: box.x,
+        y: box.y,
+        width: box.width,
+        height: box.height,
+        color: hexToRgb(hl.color),
+        opacity: hl.opacity
+      });
+    }
 
-    copiedPages.forEach((page, idx) => {
-      const delta = ((batchItems[idx].rotation % 360) + 360) % 360;
-      if (delta !== 0) {
-        const currentAngle = page.getRotation().angle;
-        page.setRotation(degrees((currentAngle + delta) % 360));
+    // 2. Text Whiteouts & Text Overlays (supports Traditional Chinese)
+    const { width: mw, height: mh } = outPage.getCropBox();
+    const pageRot = ((outPage.getRotation().angle % 360) + 360) % 360;
+    const visualW = pageRot === 90 || pageRot === 270 ? mh : mw;
+    const visualH = pageRot === 90 || pageRot === 270 ? mw : mh;
+
+    for (const txt of item.edits?.texts ?? []) {
+      if (txt.hasWhiteout) {
+        const box = visualRectToMediaBox(txt.x, txt.y, txt.w, txt.h, outPage);
+        outPage.drawRectangle({
+          x: box.x,
+          y: box.y,
+          width: box.width,
+          height: box.height,
+          color: hexToRgb(txt.bgColor),
+          opacity: 1
+        });
       }
-      outDoc.addPage(page);
-    });
+
+      if (txt.text.trim()) {
+        const isPureAscii = /^[\x20-\x7E\r\n]+$/.test(txt.text) && !txt.text.includes('\n');
+        if (isPureAscii && pageRot === 0) {
+          const font = await getAsciiFont();
+          const box = visualRectToMediaBox(txt.x, txt.y, txt.w, txt.h, outPage);
+          outPage.drawText(txt.text, {
+            x: box.x + 3,
+            y: box.y + Math.max(2, box.height - txt.fontSizePt - 2),
+            size: txt.fontSizePt,
+            font,
+            color: hexToRgb(txt.color)
+          });
+        } else {
+          const { pngBytes, widthPt, heightPt } = renderTextToPngBytes(
+            txt.text,
+            txt.fontSizePt,
+            txt.color
+          );
+          const embedded = await outDoc.embedPng(pngBytes);
+          const cxNorm = txt.x + (widthPt / visualW) / 2;
+          const cyNorm = txt.y + (heightPt / visualH) / 2;
+          drawVisualImage(outPage, embedded, cxNorm, cyNorm, widthPt, heightPt, 1, 0);
+        }
+      }
+    }
+
+    // 3. Watermark (center or 3x3 tiled)
+    if (wm?.enabled && watermarkPngCache) {
+      const { embedded, widthPt, heightPt } = watermarkPngCache;
+      if (wm.layout === 'tile') {
+        const anchors = [0.2, 0.5, 0.8];
+        for (const ay of anchors) {
+          for (const ax of anchors) {
+            drawVisualImage(
+              outPage,
+              embedded,
+              ax,
+              ay,
+              widthPt,
+              heightPt,
+              wm.opacity,
+              wm.angle
+            );
+          }
+        }
+      } else {
+        drawVisualImage(
+          outPage,
+          embedded,
+          0.5,
+          0.5,
+          widthPt,
+          heightPt,
+          wm.opacity,
+          wm.angle
+        );
+      }
+    }
   }
 
   outDoc.setProducer('PV Viewer PDF Workbench');

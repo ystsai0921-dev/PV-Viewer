@@ -7,6 +7,71 @@ export interface PdfSourceDoc {
   badgeColor: string;
 }
 
+export interface PdfHighlightEdit {
+  id: string;
+  /** Normalized 0..1 coordinates relative to the visual page (top-left origin) */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  color: string;
+  opacity: number;
+}
+
+export interface PdfMosaicEdit {
+  id: string;
+  /** Normalized 0..1 coordinates relative to the visual page (top-left origin) */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Pixel block size at export resolution */
+  blockSize: number;
+}
+
+export interface PdfTextEdit {
+  id: string;
+  /** Normalized 0..1 coordinates relative to the visual page (top-left origin) */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  text: string;
+  fontSizePt: number;
+  color: string;
+  bgColor: string;
+  hasWhiteout: boolean;
+}
+
+export interface PdfPoint {
+  x: number;
+  y: number;
+}
+
+export interface PdfEraseEdit {
+  id: string;
+  /** Normalized 0..1 polygon vertices relative to the visual page (top-left origin) */
+  points: PdfPoint[];
+  color: string;
+}
+
+export interface PdfPageEdits {
+  highlights: PdfHighlightEdit[];
+  mosaics: PdfMosaicEdit[];
+  texts: PdfTextEdit[];
+  erases?: PdfEraseEdit[];
+}
+
+export interface PdfWatermarkConfig {
+  enabled: boolean;
+  text: string;
+  color: string;
+  opacity: number;
+  fontSizePt: number;
+  angle: number;
+  layout: 'center' | 'tile';
+}
+
 export interface PdfPageItem {
   id: string;
   sourceId: string;
@@ -17,6 +82,17 @@ export interface PdfPageItem {
   /** Additional clockwise rotation in degrees (0, 90, 180, 270) */
   rotation: number;
   selected: boolean;
+  edits?: PdfPageEdits;
+}
+
+export function countPageEdits(edits?: PdfPageEdits): number {
+  if (!edits) return 0;
+  return (
+    edits.highlights.length +
+    edits.mosaics.length +
+    edits.texts.length +
+    (edits.erases?.length ?? 0)
+  );
 }
 
 export interface PdfFileGroup {

@@ -12,6 +12,7 @@ import {
   RotateCw,
   Scissors,
   Square,
+  Stamp,
   Trash2,
   UploadCloud,
   X
@@ -20,8 +21,10 @@ import {
   PDF_SOURCE_BADGE_COLORS,
   formatFileSize,
   type PdfFileGroup,
+  type PdfPageEdits,
   type PdfPageItem,
-  type PdfSourceDoc
+  type PdfSourceDoc,
+  type PdfWatermarkConfig
 } from '../../pdf/pdfTypes';
 import {
   composePdf,
@@ -32,6 +35,7 @@ import {
 import { PdfThumbnailRenderer } from '../../pdf/pdfThumbnailRenderer';
 import { PdfFileCard } from './PdfFileCard';
 import { PdfPageCard } from './PdfPageCard';
+import { PdfPageEditorModal } from './PdfPageEditorModal';
 
 interface PdfWorkbenchModalProps {
   isOpen: boolean;
@@ -54,6 +58,18 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({ isOpen, on
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [filenameSortOrder, setFilenameSortOrder] = useState<'asc' | 'desc' | null>(null);
+  const [editingPageId, setEditingPageId] = useState<string | null>(null);
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
+  const [isWatermarkOpen, setIsWatermarkOpen] = useState(false);
+  const [watermark, setWatermark] = useState<PdfWatermarkConfig>({
+    enabled: false,
+    text: '曜昇綠能 僅供送審',
+    color: '#984848',
+    opacity: 0.22,
+    fontSizePt: 36,
+    angle: 35,
+    layout: 'center'
+  });
 
   const lastClickedIndexRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -67,25 +83,30 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({ isOpen, on
     };
   }, [renderer]);
 
-  // Escape exits inspected single-file view first, or closes modal
+  // Escape exits inspected single-file view first, or prompts exit confirmation
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (editingPageId) return;
         const tag = (e.target as HTMLElement)?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        if (showExitConfirm) {
+          setShowExitConfirm(false);
+          return;
+        }
         if (inspectedSourceId) {
           setInspectedSourceId(null);
           setRangeInput('');
           lastClickedIndexRef.current = null;
         } else {
-          onClose();
+          setShowExitConfirm(true);
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, inspectedSourceId, onClose]);
+  }, [isOpen, inspectedSourceId, editingPageId, showExitConfirm]);
 
   const inspectedGroup = useMemo(
     () => (inspectedSourceId ? fileGroups.find((g) => g.source.id === inspectedSourceId) ?? null : null),
@@ -116,6 +137,25 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({ isOpen, on
     () => (inspectedGroup ? inspectedGroup.pages.reduce((acc, p) => acc + (p.selected ? 1 : 0), 0) : 0),
     [inspectedGroup]
   );
+
+  const editingTarget = useMemo(() => {
+    if (!editingPageId) return null;
+    for (const g of fileGroups) {
+      const found = g.pages.find((p) => p.id === editingPageId);
+      if (found) return { page: found, source: g.source };
+    }
+    return null;
+  }, [editingPageId, fileGroups]);
+
+  const handleSavePageEdits = (pageId: string, edits: PdfPageEdits) => {
+    setFileGroups((prev) =>
+      prev.map((g) => ({
+        ...g,
+        pages: g.pages.map((p) => (p.id === pageId ? { ...p, edits } : p))
+      }))
+    );
+    setStatusMessage({ type: 'info', text: '已儲存單頁編輯標註（將於匯出時套用）。' });
+  };
 
   const updateSuggestedFilename = useCallback(
     (nextGroups: PdfFileGroup[]) => {
@@ -550,7 +590,8 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({ isOpen, on
     setStatusMessage(null);
     try {
       const bytes = await composePdf(sourceMap, targetPages, {
-        title: outputFilename.replace(/\.pdf$/i, '')
+        title: outputFilename.replace(/\.pdf$/i, ''),
+        watermark
       });
       triggerPdfDownload(bytes, outputFilename);
       setStatusMessage({
@@ -726,6 +767,21 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({ isOpen, on
                     <ArrowUpDown className="w-3.5 h-3.5 opacity-75" />
                   )}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setIsWatermarkOpen((prev) => !prev)}
+                  className={`pdf-wb-btn ${
+                    watermark.enabled
+                      ? 'border-[var(--accent)] text-[var(--accent)]'
+                      : isWatermarkOpen
+                        ? 'bg-[var(--btn-hover-bg)]'
+                        : ''
+                  }`}
+                  title="設定全體頁面文字浮水印（支援繁體中文）"
+                >
+                  <Stamp className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <span>{watermark.enabled ? '浮水印：已啟用' : '浮水印'}</span>
+                </button>
               </div>
             )}
 
@@ -784,6 +840,95 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({ isOpen, on
           </div>
         )}
 
+        {/* Global Watermark Settings Bar */}
+        {fileGroups.length > 0 && isWatermarkOpen && (
+          <div className="flex flex-wrap items-center gap-3 px-5 py-2.5 border-b border-[var(--border-main)] bg-[var(--surface-recessed)] shrink-0">
+            <label className="flex items-center gap-1.5 pdf-wb-caption text-[var(--text-primary)] cursor-pointer font-semibold">
+              <input
+                type="checkbox"
+                checked={watermark.enabled}
+                onChange={(e) => setWatermark((w) => ({ ...w, enabled: e.target.checked }))}
+                className="accent-[var(--accent)]"
+              />
+              <span>套用浮水印至匯出 PDF</span>
+            </label>
+
+            <input
+              type="text"
+              value={watermark.text}
+              onChange={(e) => setWatermark((w) => ({ ...w, text: e.target.value, enabled: true }))}
+              placeholder="輸入浮水印文字（支援繁體中文）"
+              className="pdf-wb-input w-52"
+            />
+
+            <select
+              value={watermark.layout}
+              onChange={(e) =>
+                setWatermark((w) => ({ ...w, layout: e.target.value as 'center' | 'tile' }))
+              }
+              className="pdf-wb-input py-1 px-2"
+            >
+              <option value="center">單一置中</option>
+              <option value="tile">平鋪 3×3</option>
+            </select>
+
+            <select
+              value={watermark.fontSizePt}
+              onChange={(e) =>
+                setWatermark((w) => ({ ...w, fontSizePt: Number(e.target.value) }))
+              }
+              className="pdf-wb-input py-1 px-2"
+              title="浮水印字級"
+            >
+              {[20, 28, 36, 48, 60].map((sz) => (
+                <option key={sz} value={sz}>
+                  {sz} pt
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={watermark.angle}
+              onChange={(e) => setWatermark((w) => ({ ...w, angle: Number(e.target.value) }))}
+              className="pdf-wb-input py-1 px-2"
+              title="浮水印角度"
+            >
+              <option value={35}>斜角 35°</option>
+              <option value={-35}>斜角 -35°</option>
+              <option value={0}>水平 0°</option>
+            </select>
+
+            <label className="flex items-center gap-1.5 pdf-wb-caption text-[var(--text-secondary)]">
+              <span>透明度 {Math.round(watermark.opacity * 100)}%</span>
+              <input
+                type="range"
+                min={0.08}
+                max={0.6}
+                step={0.02}
+                value={watermark.opacity}
+                onChange={(e) => setWatermark((w) => ({ ...w, opacity: Number(e.target.value) }))}
+                className="w-20 accent-[var(--accent)] cursor-pointer"
+              />
+            </label>
+
+            <div className="flex items-center gap-1">
+              {['#984848', '#dc2626', '#1e40af', '#475569'].map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() => setWatermark((w) => ({ ...w, color: hex }))}
+                  style={{ backgroundColor: hex }}
+                  className={`w-4 h-4 rounded-full border cursor-pointer ${
+                    watermark.color === hex
+                      ? 'border-white ring-2 ring-[var(--accent)]'
+                      : 'border-white/40'
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Main Workspace: Empty State, File Grid (1 file = 1 card), or Inspected Single-File Page Grid */}
         <div className="flex-1 overflow-y-auto p-5 bg-[var(--app-bg)]">
           {fileGroups.length === 0 ? (
@@ -824,6 +969,7 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({ isOpen, on
                     isDragOver={dragOverIndex === idx && dragIndex !== idx}
                     isDraggingSelf={dragIndex === idx}
                     onToggleSelect={handleToggleSelectPage}
+                    onEditPage={(pageId) => setEditingPageId(pageId)}
                     onRotate={handleRotateSinglePage}
                     onDelete={handleDeleteSinglePage}
                     onMove={handleMoveSinglePage}
@@ -861,6 +1007,7 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({ isOpen, on
                     onToggleSelectFile={handleToggleSelectFile}
                     onStepPreviewPage={handleStepPreviewPage}
                     onInspectPages={handleOpenInspectPages}
+                    onEditPage={(pageId) => setEditingPageId(pageId)}
                     onRotateFile={handleRotateFile}
                     onDeleteFile={handleDeleteFile}
                     onMoveFile={handleMoveFile}
@@ -942,6 +1089,51 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({ isOpen, on
           </div>
         </div>
       </div>
+
+      {/* Single-Page Interactive Editor Modal (Highlight / Mosaic / Text) */}
+      <PdfPageEditorModal
+        isOpen={Boolean(editingTarget)}
+        page={editingTarget?.page ?? null}
+        source={editingTarget?.source ?? null}
+        renderer={renderer}
+        onSaveEdits={handleSavePageEdits}
+        onClose={() => setEditingPageId(null)}
+      />
+
+      {/* Exit Confirmation Dialog on Escape */}
+      {showExitConfirm && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 backdrop-blur-xs p-4">
+          <div className="bg-[var(--card-bg)] border border-[var(--border-main)] rounded-xl shadow-2xl w-full max-w-sm p-5 space-y-4">
+            <div className="pdf-wb-title text-[var(--text-primary)]">
+              確定要退出 PDF 工具嗎？
+            </div>
+            <div className="pdf-wb-text text-[var(--text-secondary)]">
+              {fileGroups.length > 0
+                ? `目前工作台尚有 ${fileGroups.length} 份檔案（共 ${totalPageCount} 頁），退出後若未匯出，編輯與排序狀態將不會保留。`
+                : '確定要關閉 PDF 提取與合併工作台並返回主視窗嗎？'}
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowExitConfirm(false)}
+                className="pdf-wb-btn"
+              >
+                <span>繼續留在工作台</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowExitConfirm(false);
+                  onClose();
+                }}
+                className="pdf-wb-btn pdf-wb-btn-primary"
+              >
+                <span>確定退出</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

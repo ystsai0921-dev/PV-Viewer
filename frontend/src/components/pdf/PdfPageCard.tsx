@@ -3,12 +3,13 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Edit3,
   GripVertical,
   Loader2,
   RotateCw,
   Trash2
 } from 'lucide-react';
-import type { PdfPageItem } from '../../pdf/pdfTypes';
+import { countPageEdits, type PdfPageItem } from '../../pdf/pdfTypes';
 import type { PdfThumbnailRenderer } from '../../pdf/pdfThumbnailRenderer';
 
 interface PdfPageCardProps {
@@ -20,6 +21,7 @@ interface PdfPageCardProps {
   isDragOver: boolean;
   isDraggingSelf: boolean;
   onToggleSelect: (index: number, shiftKey: boolean) => void;
+  onEditPage: (pageId: string) => void;
   onRotate: (pageId: string) => void;
   onDelete: (pageId: string) => void;
   onMove: (index: number, delta: -1 | 1) => void;
@@ -38,6 +40,7 @@ export const PdfPageCard: React.FC<PdfPageCardProps> = ({
   isDragOver,
   isDraggingSelf,
   onToggleSelect,
+  onEditPage,
   onRotate,
   onDelete,
   onMove,
@@ -173,6 +176,18 @@ export const PdfPageCard: React.FC<PdfPageCardProps> = ({
           </button>
           <button
             type="button"
+            title="編輯此頁（Highlight / 安全馬賽克 / 文字覆寫）"
+            onClick={() => onEditPage(page.id)}
+            className={`p-1 rounded hover:bg-[var(--btn-hover-bg)] cursor-pointer ${
+              countPageEdits(page.edits) > 0
+                ? 'text-[var(--accent)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Edit3 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
             title="順時針旋轉 90°"
             onClick={() => onRotate(page.id)}
             className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--btn-hover-bg)] cursor-pointer"
@@ -218,6 +233,11 @@ export const PdfPageCard: React.FC<PdfPageCardProps> = ({
         {rotationNormalized !== 0 && (
           <span className="pdf-wb-caption absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/70 text-[#f2eeee]">
             {rotationNormalized}°
+          </span>
+        )}
+        {countPageEdits(page.edits) > 0 && (
+          <span className="pdf-wb-caption absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[var(--accent)]">
+            已編輯 ({countPageEdits(page.edits)})
           </span>
         )}
       </div>

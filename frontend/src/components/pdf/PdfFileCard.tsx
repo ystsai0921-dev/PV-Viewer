@@ -3,6 +3,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Edit3,
   GripVertical,
   Layers,
   Loader2,
@@ -10,7 +11,7 @@ import {
   RotateCw,
   Trash2
 } from 'lucide-react';
-import { formatFileSize, type PdfFileGroup } from '../../pdf/pdfTypes';
+import { countPageEdits, formatFileSize, type PdfFileGroup } from '../../pdf/pdfTypes';
 import type { PdfThumbnailRenderer } from '../../pdf/pdfThumbnailRenderer';
 
 interface PdfFileCardProps {
@@ -23,6 +24,7 @@ interface PdfFileCardProps {
   onToggleSelectFile: (index: number, shiftKey: boolean) => void;
   onStepPreviewPage: (sourceId: string, delta: -1 | 1) => void;
   onInspectPages: (sourceId: string) => void;
+  onEditPage: (pageId: string) => void;
   onRotateFile: (sourceId: string) => void;
   onDeleteFile: (sourceId: string) => void;
   onMoveFile: (index: number, delta: -1 | 1) => void;
@@ -42,6 +44,7 @@ export const PdfFileCard: React.FC<PdfFileCardProps> = ({
   onToggleSelectFile,
   onStepPreviewPage,
   onInspectPages,
+  onEditPage,
   onRotateFile,
   onDeleteFile,
   onMoveFile,
@@ -107,6 +110,7 @@ export const PdfFileCard: React.FC<PdfFileCardProps> = ({
   }, [activePageIndex, group.source.bytes, group.source.id, isVisible, renderFailed, renderer, thumbUrl]);
 
   const pageCount = group.pages.length;
+  const totalFileEdits = group.pages.reduce((acc, p) => acc + countPageEdits(p.edits), 0);
   const selectedInFile = group.pages.reduce((acc, p) => acc + (p.selected ? 1 : 0), 0);
   const allSelected = pageCount > 0 && selectedInFile === pageCount;
   const someSelected = selectedInFile > 0 && selectedInFile < pageCount;
@@ -282,6 +286,11 @@ export const PdfFileCard: React.FC<PdfFileCardProps> = ({
             {rotationNormalized}°
           </span>
         )}
+        {totalFileEdits > 0 && (
+          <span className="pdf-wb-caption absolute top-1.5 left-1.5 z-20 px-1.5 py-0.5 rounded bg-black/75 text-[var(--accent)]">
+            已編輯 ({totalFileEdits})
+          </span>
+        )}
       </div>
 
       {/* Footer: Source Filename, Size & Per-file Page Picker Button */}
@@ -304,22 +313,38 @@ export const PdfFileCard: React.FC<PdfFileCardProps> = ({
           </span>
         </div>
 
-        {pageCount > 1 && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onInspectPages(group.source.id);
-            }}
-            className="pdf-wb-btn w-full py-1"
-            title={`展開「${group.source.name}」的 ${pageCount} 頁進行單頁挑選、旋轉或排序`}
-          >
-            <Layers className="w-3.5 h-3.5 text-[var(--accent)]" />
-            <span>
-              展開選頁（{selectedInFile > 0 ? `已選 ${selectedInFile}/${pageCount}` : `共 ${pageCount} 頁`}）
-            </span>
-          </button>
-        )}
+        <div className="flex items-center gap-1">
+          {previewPage && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onEditPage(previewPage.id);
+              }}
+              className={`pdf-wb-btn py-1 ${pageCount > 1 ? 'flex-1' : 'w-full'}`}
+              title={`編輯「${group.source.name}」第 ${activePageIndex + 1} 頁（Highlight / 安全馬賽克 / 文字覆寫）`}
+            >
+              <Edit3 className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <span>{pageCount > 1 ? `編輯 p.${activePageIndex + 1}` : '編輯此頁'}</span>
+            </button>
+          )}
+          {pageCount > 1 && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onInspectPages(group.source.id);
+              }}
+              className="pdf-wb-btn flex-1 py-1"
+              title={`展開「${group.source.name}」的 ${pageCount} 頁進行單頁挑選、旋轉或排序`}
+            >
+              <Layers className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <span>
+                展開 ({selectedInFile > 0 ? `${selectedInFile}/${pageCount}` : `${pageCount}頁`})
+              </span>
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

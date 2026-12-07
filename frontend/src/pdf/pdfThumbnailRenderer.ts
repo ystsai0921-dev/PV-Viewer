@@ -135,6 +135,52 @@ export class PdfThumbnailRenderer {
     return promise;
   }
 
+  public async renderHighResPage(
+    sourceId: string,
+    bytes: Uint8Array,
+    pageIndex: number,
+    additionalRotationDeg = 0,
+    targetMaxPx = 1400
+  ): Promise<{ dataUrl: string; widthPt: number; heightPt: number }> {
+    const doc = await this.getOrLoadDocument(sourceId, bytes);
+    const page = await doc.getPage(pageIndex + 1);
+    const baseRotation = page.rotate || 0;
+    const totalRotation = ((baseRotation + additionalRotationDeg) % 360 + 360) % 360;
+    const baseViewport = page.getViewport({ scale: 1, rotation: totalRotation });
+    const maxDim = Math.max(baseViewport.width, baseViewport.height, 1);
+    const scale = Math.min(3.0, Math.max(0.5, targetMaxPx / maxDim));
+    const viewport = page.getViewport({ scale, rotation: totalRotation });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.floor(viewport.width));
+    canvas.height = Math.max(1, Math.floor(viewport.height));
+
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) {
+      throw new Error('無法取得 Canvas 2D 繪圖環境');
+    }
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    await page.render({
+      canvasContext: ctx,
+      canvas,
+      viewport
+    }).promise;
+
+    page.cleanup();
+    const dataUrl = canvas.toDataURL('image/png');
+    canvas.width = 0;
+    canvas.height = 0;
+
+    return {
+      dataUrl,
+      widthPt: baseViewport.width,
+      heightPt: baseViewport.height
+    };
+  }
+
   public async releaseSource(sourceId: string): Promise<void> {
     const prefix = `${sourceId}:`;
     for (const key of Array.from(this.thumbCache.keys())) {
