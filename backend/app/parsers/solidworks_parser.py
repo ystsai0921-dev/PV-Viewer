@@ -13,7 +13,6 @@ import zlib
 import struct
 import olefile
 from typing import Dict, Any, List, Optional
-import trimesh
 import numpy as np
 
 
@@ -26,7 +25,7 @@ class SolidWorksParser:
     def _init_ole(self):
         try:
             self.ole = olefile.OleFileIO(io.BytesIO(self.file_bytes))
-        except Exception as e:
+        except Exception:
             self.ole = None
 
     def is_valid(self) -> bool:

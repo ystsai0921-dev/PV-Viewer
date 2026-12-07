@@ -9,7 +9,6 @@ DWF/DWFx files are ZIP archives containing:
 
 import io
 import zipfile
-import xml.etree.ElementTree as ET
 from typing import Dict, Any, List, Optional
 
 

@@ -15,7 +15,10 @@ const MIME_TYPES: Record<string, string> = {
   '.ico': 'image/x-icon',
   '.webp': 'image/webp',
   '.wasm': 'application/wasm',
-  '.js': 'application/javascript; charset=utf-8'
+  '.js': 'application/javascript; charset=utf-8',
+  '.bcmap': 'application/octet-stream',
+  '.pfb': 'application/octet-stream',
+  '.ttf': 'font/ttf'
 };
 
 const WASM_ASSET_MAP: Record<string, string> = {
@@ -87,13 +90,60 @@ function serveRootImagesPlugin(): Plugin {
   };
 }
 
+function servePdfJsAssetsPlugin(): Plugin {
+  const pdfJsRoot = path.resolve(configDir, 'node_modules/pdfjs-dist');
+  const subDirs = ['cmaps', 'standard_fonts'];
+
+  const copyDirSync = (srcDir: string, dstDir: string) => {
+    if (!fs.existsSync(srcDir)) return;
+    fs.mkdirSync(dstDir, { recursive: true });
+    for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+      const src = path.join(srcDir, entry.name);
+      const dst = path.join(dstDir, entry.name);
+      if (entry.isFile()) {
+        fs.copyFileSync(src, dst);
+      }
+    }
+  };
+
+  return {
+    name: 'serve-pdfjs-assets',
+    configureServer(server) {
+      server.middlewares.use('/pdfjs', (req, res, next) => {
+        const cleanUrl = (req.url || '/').split('?')[0].replace(/^\/+/, '');
+        const safeRel = path.normalize(cleanUrl).replace(/^(\.\.[\\/])+/, '');
+        const firstSeg = safeRel.split(/[\\/]/)[0];
+        if (!subDirs.includes(firstSeg)) {
+          next();
+          return;
+        }
+        const filePath = path.join(pdfJsRoot, safeRel);
+        if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+          const ext = path.extname(filePath).toLowerCase();
+          res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
+          fs.createReadStream(filePath).pipe(res);
+          return;
+        }
+        next();
+      });
+    },
+    writeBundle(options) {
+      const outDir = options.dir ? path.resolve(options.dir) : path.resolve(configDir, 'dist');
+      for (const sub of subDirs) {
+        copyDirSync(path.join(pdfJsRoot, sub), path.join(outDir, 'pdfjs', sub));
+      }
+    }
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
     serveRootImagesPlugin(),
-    serveWasmAssetsPlugin()
+    serveWasmAssetsPlugin(),
+    servePdfJsAssetsPlugin()
   ],
   worker: {
     format: 'es'

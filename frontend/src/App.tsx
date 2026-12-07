@@ -10,6 +10,10 @@ import type { MeasureResult } from './cad/renderer/CadSceneManager';
 import type { CadModelData, SelectedCadObject } from './types/cad';
 import { parseCadFileClientSide } from './cad/parsers/cadParserRouter';
 
+const PdfWorkbenchModal = React.lazy(() =>
+  import('./components/pdf/PdfWorkbenchModal').then((m) => ({ default: m.PdfWorkbenchModal }))
+);
+
 export const App: React.FC = () => {
   const [modelData, setModelData] = useState<CadModelData | null>(null);
   const [selectedObject, setSelectedObject] = useState<SelectedCadObject | null>(null);
@@ -49,6 +53,10 @@ export const App: React.FC = () => {
   const [printScope, setPrintScope] = useState<'full' | 'region'>('full');
   const [printRatioMode, setPrintRatioMode] = useState<PrintRatioMode>('a_landscape');
   const [capturedPrintUrl, setCapturedPrintUrl] = useState<string | null>(null);
+
+  // PDF Workbench Modal state (lazy-mounted on first open)
+  const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
+  const [hasOpenedPdfModal, setHasOpenedPdfModal] = useState(false);
 
   const sceneManagerRef = useRef<CadSceneManager | null>(null);
 
@@ -273,6 +281,7 @@ export const App: React.FC = () => {
   };
 
   const handleDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
+    if (isPdfModalOpen) return;
     e.preventDefault();
     e.stopPropagation();
     dragCounterRef.current += 1;
@@ -282,6 +291,7 @@ export const App: React.FC = () => {
   };
 
   const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    if (isPdfModalOpen) return;
     e.preventDefault();
     e.stopPropagation();
     dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
@@ -291,11 +301,13 @@ export const App: React.FC = () => {
   };
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    if (isPdfModalOpen) return;
     e.preventDefault();
     e.stopPropagation();
   };
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    if (isPdfModalOpen) return;
     e.preventDefault();
     e.stopPropagation();
     dragCounterRef.current = 0;
@@ -425,6 +437,10 @@ export const App: React.FC = () => {
         onToggleTheme={handleToggleTheme}
         onOpenExtensions={() => setIsExtensionModalOpen(true)}
         onOpenPrint={handleOpenPrint}
+        onOpenPdfWorkbench={() => {
+          setHasOpenedPdfModal(true);
+          setIsPdfModalOpen(true);
+        }}
         onSetView={handleSetView}
         onToggleViewLock={handleToggleViewLock}
         isViewLocked={isViewLocked}
@@ -514,6 +530,16 @@ export const App: React.FC = () => {
         }}
         currentFileName={currentFilePath ? currentFilePath.replace(/\.[^/.]+$/, '') : undefined}
       />
+
+      {/* PDF 提取與合併工作台（延遲載入） */}
+      {hasOpenedPdfModal && (
+        <React.Suspense fallback={null}>
+          <PdfWorkbenchModal
+            isOpen={isPdfModalOpen}
+            onClose={() => setIsPdfModalOpen(false)}
+          />
+        </React.Suspense>
+      )}
     </div>
   );
 };

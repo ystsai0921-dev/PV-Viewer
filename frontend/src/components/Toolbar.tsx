@@ -9,6 +9,7 @@ import {
   Sun,
   Moon,
   Printer,
+  FileStack,
   Lock,
   Unlock,
   BoxSelect
@@ -28,6 +29,7 @@ interface ToolbarProps {
   onToggleBoxSelect?: () => void;
   onToggleZoomWindow?: () => void;
   onOpenPrint?: () => void;
+  onOpenPdfWorkbench?: () => void;
   onToggleTheme?: () => void;
   onOpenExtensions: () => void;
   onSetView: (view: 'top' | 'bottom' | 'front' | 'back' | 'left' | 'right' | 'iso') => void;
@@ -58,6 +60,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onToggleBoxSelect,
   onToggleZoomWindow,
   onOpenPrint,
+  onOpenPdfWorkbench,
   onToggleTheme,
   onOpenExtensions,
   onSetView,
@@ -283,6 +286,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         >
           <Printer className="w-4 h-4" />
           <span>列印</span>
+        </button>
+
+        <button
+          className="btn-toolbar"
+          title="PDF 視覺化頁面提取、排序、旋轉與多檔無損合併工作台"
+          onClick={onOpenPdfWorkbench}
+        >
+          <FileStack className="w-4 h-4" />
+          <span>PDF 工具</span>
         </button>
 
         <div className="h-4 w-px bg-[var(--border-main)] mx-1" />

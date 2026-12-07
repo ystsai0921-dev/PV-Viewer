@@ -4,7 +4,7 @@ import json
 import gzip
 import hashlib
 import asyncio
-from fastapi import FastAPI, File, UploadFile, HTTPException, Query, Response, Body
+from fastapi import FastAPI, File, UploadFile, HTTPException, Response, Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
@@ -20,7 +20,7 @@ from app.parsers.mesh_3d_processor import Mesh3DProcessor
 app = FastAPI(
     title="PV Viewer CAD API",
     description="Web CAD Viewer Backend for AutoCAD (.dwg, .dxf, .dwf, .dwfx, .dws, .dwt) and SolidWorks (.sldasm, .slddrw, .sldprt)",
-    version="1.0.0"
+    version="1.3.0"
 )
 
 # Compress large CAD JSON payloads (e.g. 7MB -> ~1MB)

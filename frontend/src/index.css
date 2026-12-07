@@ -102,15 +102,6 @@ h1, h2, h3, .ui-title,
   white-space: nowrap;
 }
 
-.pv-viewer-title {
-  font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Heiti TC", sans-serif !important;
-  font-weight: 700 !important;
-  font-size: 18px !important;
-  line-height: 1.4 !important;
-  -webkit-text-stroke: 1.5px #003366;
-  paint-order: stroke fill;
-}
-
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -361,4 +352,79 @@ h1, h2, h3, .ui-title,
 
 .stat-value {
   color: var(--accent);
+}
+
+/* PDF Workbench Scoped Typography (overrides global 16px floor for compact cards/controls) */
+.pdf-wb-title {
+  font-size: 18px !important;
+  line-height: 1.3 !important;
+  font-weight: 600 !important;
+}
+
+.pdf-wb-text {
+  font-size: 13px !important;
+  line-height: 1.4 !important;
+}
+
+.pdf-wb-small {
+  font-size: 12px !important;
+  line-height: 1.3 !important;
+}
+
+.pdf-wb-caption {
+  font-size: 11px !important;
+  line-height: 1.25 !important;
+}
+
+.pdf-wb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12px !important;
+  line-height: 1.3 !important;
+  color: var(--text-primary);
+  background: var(--toolbar-bg);
+  border: 1px solid var(--border-main);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.pdf-wb-btn:hover:not(:disabled) {
+  background: var(--btn-hover-bg);
+  border-color: var(--border-hover);
+}
+
+.pdf-wb-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pdf-wb-btn-primary {
+  background: var(--accent-solid);
+  color: #f2eeee !important;
+  border-color: var(--border-hover);
+}
+
+.pdf-wb-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+.pdf-wb-input {
+  font-size: 12px !important;
+  line-height: 1.3 !important;
+  background: var(--surface-recessed);
+  color: var(--text-primary);
+  border: 1px solid var(--border-main);
+  border-radius: 6px;
+  padding: 5px 10px;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.pdf-wb-input:focus {
+  border-color: var(--accent);
 }

@@ -10,12 +10,6 @@ export type Mat34 = [
   number, number, number, number
 ];
 
-export const IDENTITY_MAT: Mat34 = [
-  1, 0, 0, 0,
-  0, 1, 0, 0,
-  0, 0, 1, 0
-];
-
 export function aciHex(aci: number): string {
   const idx = Math.abs(Math.trunc(aci));
   if (idx > 0 && idx < 256 && idx < ACI_HEX.length) {
@@ -30,7 +24,7 @@ export function rgbIntToHex(rgb: number): string {
 
 const RE_UNICODE = /\\[Uu]\+([0-9A-Fa-f]{4})/g;
 const RE_PARA = /\\P/g;
-const RE_STACK = /\\S([^;\^]*)\^([^;]*);/g;
+const RE_STACK = /\\S([^;^]*)\^([^;]*);/g;
 const RE_BRACE_FMT = /\{\\[^;]*;/g;
 const RE_INLINE_FMT = /\\[fFqQwWhHcCtTaApPoOlLkK][^;]*;/g;
 const RE_SWITCH = /\\[LlOoKk]/g;

@@ -5,7 +5,7 @@
   "outputDirectory": "frontend/dist",
   "rewrites": [
     {
-      "source": "/((?!wasm/|images/|assets/).*)",
+      "source": "/((?!wasm/|images/|assets/|pdfjs/).*)",
       "destination": "/index.html"
     }
   ],
