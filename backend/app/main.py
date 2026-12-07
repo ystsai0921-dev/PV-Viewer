@@ -20,7 +20,7 @@ from app.parsers.mesh_3d_processor import Mesh3DProcessor
 app = FastAPI(
     title="PV Viewer CAD API",
     description="Web CAD Viewer Backend for AutoCAD (.dwg, .dxf, .dwf, .dwfx, .dws, .dwt) and SolidWorks (.sldasm, .slddrw, .sldprt)",
-    version="1.3.0"
+    version="1.3.1"
 )
 
 # Compress large CAD JSON payloads (e.g. 7MB -> ~1MB)
