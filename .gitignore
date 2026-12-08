@@ -24,3 +24,7 @@ samples/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Local environment overrides (never push to GitHub)
+.env.local
+*.local

@@ -31,6 +31,58 @@
   --accent-solid: #984848;
 }
 
+/* 質感耶誕配色 (主視窗: 冬青漿果紅 #A63437 / 左邊欄: 暖香檳金白 #EFE9DC / 導覽列: 諾貝爾松針綠 #1E3F32 / 文字: 初雪暖白 #FAF8F5) */
+.theme-christmas {
+  --app-bg: #A63437;
+  --toolbar-bg: #1E3F32;
+  --sidebar-bg: #EFE9DC;
+  --card-bg: #1E3F32;
+  --surface-recessed: rgba(30, 63, 50, 0.94);
+  --border-main: rgba(239, 233, 220, 0.35);
+  --border-hover: #EFE9DC;
+  --text-primary: #FAF8F5;
+  --text-secondary: #EFE9DC;
+  --btn-hover-bg: #275242;
+  --accent: #EFE9DC;
+  --accent-solid: #1E3F32;
+}
+
+.theme-christmas .cad-sidebar {
+  background: #EFE9DC;
+  --text-primary: #FAF8F5;
+  --text-secondary: #FAF8F5;
+  --surface-recessed: rgba(30, 63, 50, 0.92);
+  --card-bg: #1E3F32;
+  --border-main: #D2C6AE;
+  --border-hover: #A63437;
+  --btn-hover-bg: #275242;
+  --accent: #FAF8F5;
+  --accent-solid: #A63437;
+}
+
+.theme-christmas .cad-toolbar {
+  border-bottom-color: #152D24;
+  --text-primary: #FAF8F5;
+  --text-secondary: #EFE9DC;
+  --surface-recessed: rgba(18, 40, 31, 0.65);
+  --border-main: rgba(239, 233, 220, 0.28);
+  --border-hover: #EFE9DC;
+  --btn-hover-bg: rgba(239, 233, 220, 0.16);
+  --accent: #EFE9DC;
+  --accent-solid: #A63437;
+}
+
+.theme-christmas .cad-toolbar select option {
+  background-color: #1E3F32;
+  color: #FAF8F5;
+}
+
+.theme-christmas .btn-toolbar.active {
+  background: #A63437;
+  color: #FAF8F5 !important;
+  border-color: #C75255;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -129,13 +181,13 @@ h1, h2, h3, .ui-title,
 
 /* Toolbar */
 .cad-toolbar {
-  height: 60px;
+  min-height: 60px;
   background: var(--toolbar-bg);
   border-bottom: 1px solid var(--border-main);
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  padding: 0 14px 0 0;
+  padding: 6px 14px 6px 0;
   gap: 0;
   flex-shrink: 0;
   user-select: none;

@@ -124,7 +124,8 @@ function renderTextToPngBytes(
   text: string,
   fontSizePt: number,
   color: string,
-  maxWidthPt?: number
+  maxWidthPt?: number,
+  vertical = false
 ): { pngBytes: Uint8Array; widthPt: number; heightPt: number } {
   const dpiScale = 4;
   const fontPx = Math.max(8, fontSizePt) * dpiScale;
@@ -134,6 +135,79 @@ function renderTextToPngBytes(
   const measureCanvas = document.createElement('canvas');
   const mCtx = measureCanvas.getContext('2d')!;
   mCtx.font = `600 ${fontPx}px ${fontFamily}`;
+
+  const padPx = Math.ceil(fontPx * 0.25);
+
+  if (vertical) {
+    const rawCols = text.split(/\r?\n/);
+    const cols = rawCols.length > 0 ? rawCols : [''];
+    const colWidthPx = fontPx * 1.28;
+    const isAsciiChar = (ch: string) => /^[\x20-\x7E]$/.test(ch);
+
+    const colHeights = cols.map((col) => {
+      let h = 0;
+      for (const ch of col) {
+        h += isAsciiChar(ch) ? Math.max(fontPx * 0.5, mCtx.measureText(ch).width) : fontPx * 1.12;
+      }
+      return h;
+    });
+
+    const maxColH = Math.max(fontPx, ...colHeights);
+    const canvasW = Math.max(16, Math.ceil(cols.length * colWidthPx + padPx * 2));
+    const canvasH = Math.max(16, Math.ceil(maxColH + padPx * 2));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = canvasW;
+    canvas.height = canvasH;
+    const ctx = canvas.getContext('2d')!;
+    ctx.clearRect(0, 0, canvasW, canvasH);
+    ctx.font = `600 ${fontPx}px ${fontFamily}`;
+    ctx.fillStyle = color;
+
+    cols.forEach((col, colIdx) => {
+      // vertical-rl: first column starts on the right
+      const colCenterX = padPx + (cols.length - 1 - colIdx) * colWidthPx + colWidthPx / 2;
+      let cursorY = padPx;
+      for (const ch of col) {
+        if (isAsciiChar(ch)) {
+          const advance = Math.max(fontPx * 0.5, mCtx.measureText(ch).width);
+          if (ch !== ' ') {
+            ctx.save();
+            ctx.translate(colCenterX, cursorY + advance / 2);
+            ctx.rotate(Math.PI / 2);
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(ch, 0, 0);
+            ctx.restore();
+          }
+          cursorY += advance;
+        } else {
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillText(ch, colCenterX, cursorY);
+          cursorY += fontPx * 1.12;
+        }
+      }
+    });
+
+    const dataUrl = canvas.toDataURL('image/png');
+    const base64 = dataUrl.split(',')[1];
+    const binary = atob(base64);
+    const pngBytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      pngBytes[i] = binary.charCodeAt(i);
+    }
+    canvas.width = 0;
+    canvas.height = 0;
+    measureCanvas.width = 0;
+    measureCanvas.height = 0;
+
+    return {
+      pngBytes,
+      widthPt: canvasW / dpiScale,
+      heightPt: canvasH / dpiScale
+    };
+  }
 
   const rawLines = text.split(/\r?\n/);
   const wrappedLines: string[] = [];
@@ -163,7 +237,6 @@ function renderTextToPngBytes(
     maxMeasuredW = Math.max(maxMeasuredW, mCtx.measureText(line).width);
   }
 
-  const padPx = Math.ceil(fontPx * 0.25);
   const canvasW = Math.max(16, Math.ceil(maxMeasuredW + padPx * 2));
   const canvasH = Math.max(16, Math.ceil(lines.length * lineHeightPx + padPx * 2));
 
@@ -535,7 +608,8 @@ export async function composePdf(
     const visualH = pageRot === 90 || pageRot === 270 ? mw : mh;
 
     for (const txt of item.edits?.texts ?? []) {
-      if (txt.hasWhiteout) {
+      const isWm = Boolean(txt.isWatermark);
+      if (txt.hasWhiteout && !isWm) {
         const box = visualRectToMediaBox(txt.x, txt.y, txt.w, txt.h, outPage);
         outPage.drawRectangle({
           x: box.x,
@@ -548,27 +622,70 @@ export async function composePdf(
       }
 
       if (txt.text.trim()) {
-        const isPureAscii = /^[\x20-\x7E\r\n]+$/.test(txt.text) && !txt.text.includes('\n');
-        if (isPureAscii && pageRot === 0) {
-          const font = await getAsciiFont();
-          const box = visualRectToMediaBox(txt.x, txt.y, txt.w, txt.h, outPage);
-          outPage.drawText(txt.text, {
-            x: box.x + 3,
-            y: box.y + Math.max(2, box.height - txt.fontSizePt - 2),
-            size: txt.fontSizePt,
-            font,
-            color: hexToRgb(txt.color)
-          });
-        } else {
+        if (isWm) {
           const { pngBytes, widthPt, heightPt } = renderTextToPngBytes(
             txt.text,
             txt.fontSizePt,
-            txt.color
+            txt.color,
+            undefined,
+            Boolean(txt.vertical)
           );
           const embedded = await outDoc.embedPng(pngBytes);
-          const cxNorm = txt.x + (widthPt / visualW) / 2;
-          const cyNorm = txt.y + (heightPt / visualH) / 2;
-          drawVisualImage(outPage, embedded, cxNorm, cyNorm, widthPt, heightPt, 1, 0);
+          const wmOpacity = Math.min(1, Math.max(0.05, txt.opacity ?? 0.28));
+          const wmAngle = txt.angle ?? 0;
+
+          if (txt.repeatTile) {
+            const gapPt = Math.max(10, txt.tileGap ?? 80);
+            const rad = (Math.abs(wmAngle) * Math.PI) / 180;
+            const rotW = Math.abs(widthPt * Math.cos(rad)) + Math.abs(heightPt * Math.sin(rad));
+            const rotH = Math.abs(widthPt * Math.sin(rad)) + Math.abs(heightPt * Math.cos(rad));
+            const stepX = Math.max(24, rotW + gapPt);
+            const stepY = Math.max(24, rotH + gapPt);
+
+            for (let yPt = stepY / 2; yPt < visualH + stepY / 2; yPt += stepY) {
+              for (let xPt = stepX / 2; xPt < visualW + stepX / 2; xPt += stepX) {
+                drawVisualImage(
+                  outPage,
+                  embedded,
+                  xPt / visualW,
+                  yPt / visualH,
+                  widthPt,
+                  heightPt,
+                  wmOpacity,
+                  wmAngle
+                );
+              }
+            }
+          } else {
+            const cxNorm = txt.x + txt.w / 2;
+            const cyNorm = txt.y + txt.h / 2;
+            drawVisualImage(outPage, embedded, cxNorm, cyNorm, widthPt, heightPt, wmOpacity, wmAngle);
+          }
+        } else {
+          const isPureAscii = /^[\x20-\x7E\r\n]+$/.test(txt.text) && !txt.text.includes('\n');
+          if (isPureAscii && pageRot === 0 && !txt.vertical) {
+            const font = await getAsciiFont();
+            const box = visualRectToMediaBox(txt.x, txt.y, txt.w, txt.h, outPage);
+            outPage.drawText(txt.text, {
+              x: box.x + 3,
+              y: box.y + Math.max(2, box.height - txt.fontSizePt - 2),
+              size: txt.fontSizePt,
+              font,
+              color: hexToRgb(txt.color)
+            });
+          } else {
+            const { pngBytes, widthPt, heightPt } = renderTextToPngBytes(
+              txt.text,
+              txt.fontSizePt,
+              txt.color,
+              undefined,
+              Boolean(txt.vertical)
+            );
+            const embedded = await outDoc.embedPng(pngBytes);
+            const cxNorm = txt.x + (widthPt / visualW) / 2;
+            const cyNorm = txt.y + (heightPt / visualH) / 2;
+            drawVisualImage(outPage, embedded, cxNorm, cyNorm, widthPt, heightPt, 1, 0);
+          }
         }
       }
     }
@@ -616,15 +733,83 @@ export async function composePdf(
   return await outDoc.save({ useObjectStreams: true });
 }
 
+export interface PdfWritableFileHandle {
+  name?: string;
+  createWritable: () => Promise<{
+    write: (data: Blob) => Promise<void>;
+    close: () => Promise<void>;
+  }>;
+}
+
+export type PdfSaveTarget =
+  | { mode: 'picker'; handle: PdfWritableFileHandle }
+  | { mode: 'cancelled' }
+  | { mode: 'fallback' };
+
+type SavePickerWindow = Window & {
+  showSaveFilePicker?: (options?: {
+    suggestedName?: string;
+    types?: Array<{
+      description?: string;
+      accept: Record<string, string[]>;
+    }>;
+  }) => Promise<PdfWritableFileHandle>;
+};
+
+export function sanitizePdfFilename(rawFilename: string): string {
+  const safeBase = rawFilename.trim().replace(/[<>:"/\\|?*]+/g, '_') || 'pv_viewer_merged';
+  return safeBase.toLowerCase().endsWith('.pdf') ? safeBase : `${safeBase}.pdf`;
+}
+
+function toPdfBlob(bytes: Uint8Array): Blob {
+  const blobBytes = new Uint8Array(bytes.byteLength);
+  blobBytes.set(bytes);
+  return new Blob([blobBytes], { type: 'application/pdf' });
+}
+
+/**
+ * Prompt the user to choose a save path via the File System Access API before composing.
+ */
+export async function promptPdfSaveTarget(rawFilename: string): Promise<PdfSaveTarget> {
+  if (typeof window === 'undefined') return { mode: 'fallback' };
+  const win = window as SavePickerWindow;
+  if (typeof win.showSaveFilePicker !== 'function') {
+    return { mode: 'fallback' };
+  }
+  try {
+    const handle = await win.showSaveFilePicker({
+      suggestedName: sanitizePdfFilename(rawFilename),
+      types: [
+        {
+          description: 'PDF 文件',
+          accept: { 'application/pdf': ['.pdf'] }
+        }
+      ]
+    });
+    return { mode: 'picker', handle };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return { mode: 'cancelled' };
+    }
+    return { mode: 'fallback' };
+  }
+}
+
+/**
+ * Write generated PDF bytes directly to a user-chosen file handle.
+ */
+export async function savePdfToHandle(handle: PdfWritableFileHandle, bytes: Uint8Array): Promise<void> {
+  const writable = await handle.createWritable();
+  await writable.write(toPdfBlob(bytes));
+  await writable.close();
+}
+
 /**
  * Download generated PDF bytes in the browser.
  */
 export function triggerPdfDownload(bytes: Uint8Array, rawFilename: string): void {
-  const safeBase = rawFilename.trim().replace(/[<>:"/\\|?*]+/g, '_') || 'pv_viewer_merged';
-  const filename = safeBase.toLowerCase().endsWith('.pdf') ? safeBase : `${safeBase}.pdf`;
-  const blobBytes = new Uint8Array(bytes.byteLength);
-  blobBytes.set(bytes);
-  const blob = new Blob([blobBytes], { type: 'application/pdf' });
+  const filename = sanitizePdfFilename(rawFilename);
+  const blob = toPdfBlob(bytes);
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

@@ -315,7 +315,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Bottom-left copyright notice */}
-      <div className="px-3 py-1.5 border-t border-[var(--border-main)] text-[var(--text-secondary)] flex items-center select-none shrink-0">
+      <div className="px-3 py-1.5 border-t border-[var(--border-main)] bg-[var(--surface-recessed)] text-[var(--text-secondary)] flex items-center select-none shrink-0">
         <span className="copyright-notice">&copy; 2026 Eco Glisten Co., Ltd. All Rights Reserved.</span>
       </div>
 

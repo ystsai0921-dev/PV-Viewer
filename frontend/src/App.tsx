@@ -4,7 +4,7 @@ import { Sidebar } from './components/Sidebar';
 import { Viewport } from './components/Viewport';
 import { ContextMenu } from './components/ContextMenu';
 import { ExtensionModal } from './components/ExtensionModal';
-import { PrintModal, type PrintRatioMode } from './components/PrintModal';
+import { PrintModal, type PrintRatioMode, type PrintColorMode } from './components/PrintModal';
 import { CadSceneManager } from './cad/renderer/CadSceneManager';
 import type { MeasureResult } from './cad/renderer/CadSceneManager';
 import type { CadModelData, SelectedCadObject } from './types/cad';
@@ -14,14 +14,24 @@ const PdfWorkbenchModal = React.lazy(() =>
   import('./components/pdf/PdfWorkbenchModal').then((m) => ({ default: m.PdfWorkbenchModal }))
 );
 
+const isChristmasSeason = (now = new Date()): boolean => {
+  const month = now.getMonth();
+  const day = now.getDate();
+  // 耶誕節 (12/25) 前兩周 (12/11) 至後一周 (1/1)
+  return (month === 11 && day >= 11) || (month === 0 && day <= 1);
+};
+
 export const App: React.FC = () => {
   const [modelData, setModelData] = useState<CadModelData | null>(null);
   const [selectedObject, setSelectedObject] = useState<SelectedCadObject | null>(null);
   const [selectedCount, setSelectedCount] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
-  const [isGridOn, setIsGridOn] = useState(true);
+  const [isGridOn, setIsGridOn] = useState(false);
   const [isOrtho, setIsOrtho] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [isAutoChristmas, setIsAutoChristmas] = useState(() => isChristmasSeason());
+  const [christmasOverride, setChristmasOverride] = useState<boolean | null>(null);
+  const isChristmasTheme = christmasOverride !== null ? christmasOverride : isAutoChristmas;
   const [isSectionOn, setIsSectionOn] = useState(false);
   const [isMeasureOn, setIsMeasureOn] = useState(false);
   const [interactionMode, setInteractionMode] = useState<'select' | 'boxselect' | 'orbit' | 'pan' | 'zoomwindow' | 'printwindow'>('select');
@@ -57,17 +67,22 @@ export const App: React.FC = () => {
   // PDF Workbench Modal state (lazy-mounted on first open)
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [hasOpenedPdfModal, setHasOpenedPdfModal] = useState(false);
+  const [pendingPdfInjection, setPendingPdfInjection] = useState<{
+    id: number;
+    bytes: Uint8Array;
+    filename: string;
+  } | null>(null);
 
   const sceneManagerRef = useRef<CadSceneManager | null>(null);
 
   const handleOpenFile = async (file: File) => {
     setIsLoading(true);
     const fullPath = (file as unknown as { path?: string }).path || file.webkitRelativePath || file.name;
-    setCurrentFilePath(fullPath);
 
     try {
       const parsed = await parseCadFileClientSide(file);
       setModelData(parsed);
+      setCurrentFilePath(fullPath);
     } catch (err) {
       alert(`圖檔解析失敗: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -115,10 +130,20 @@ export const App: React.FC = () => {
   const handleToggleTheme = () => {
     setTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
-      sceneManagerRef.current?.setTheme(next);
       return next;
     });
   };
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setIsAutoChristmas(isChristmasSeason());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    sceneManagerRef.current?.setTheme(isChristmasTheme ? 'christmas' : theme);
+  }, [isChristmasTheme, theme]);
 
   const handleToggleSection = () => {
     setIsSectionOn((prev) => !prev);
@@ -230,8 +255,11 @@ export const App: React.FC = () => {
     setIsPrintModalOpen(true);
   };
 
-  const handleCaptureFullViewport = (whitePaper: boolean): string => {
-    const url = sceneManagerRef.current?.captureViewportImage(undefined, whitePaper) || '';
+  const handleCaptureFullViewport = (
+    whitePaper: boolean,
+    colorMode: PrintColorMode = 'color'
+  ): string => {
+    const url = sceneManagerRef.current?.captureViewportImage(undefined, whitePaper, colorMode) || '';
     setCapturedPrintUrl(url || null);
     setPrintScope('full');
     return url;
@@ -243,7 +271,7 @@ export const App: React.FC = () => {
     const [sx, sy, sz] = modelData.bounds?.size || [0, 0, 0];
     const is2D = sz < 1e-2 || sz / Math.max(sx, sy, 1) < 0.01;
     const is3DModel = modelData.category === 'mesh_3d' || modelData.category === 'solidworks' || !is2D;
-    setIsGridOn(!is3DModel);
+    setIsGridOn(false);
     if (!is3DModel && (modelData.format === 'dwg' || modelData.category === 'autocad')) {
       setCurrentView('front');
       setIsViewLocked(true);
@@ -415,7 +443,9 @@ export const App: React.FC = () => {
 
   return (
     <div
-      className={`cad-app-container ${theme === 'light' ? 'theme-light' : ''}`}
+      className={`cad-app-container ${
+        isChristmasTheme ? 'theme-christmas' : theme === 'light' ? 'theme-light' : ''
+      }`}
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
       onDragOver={handleDragOver}
@@ -485,6 +515,10 @@ export const App: React.FC = () => {
             onPrintWindowComplete={handlePrintWindowComplete}
             onModeExit={handleModeExit}
             sceneManagerRef={sceneManagerRef}
+            isChristmasTheme={isChristmasTheme}
+            onToggleChristmasPreview={() =>
+              setChristmasOverride((prev) => !(prev ?? isAutoChristmas))
+            }
           />
         </div>
       </div>
@@ -529,6 +563,11 @@ export const App: React.FC = () => {
           sceneManagerRef.current?.controls.setPrintRatioMode(mode);
         }}
         currentFileName={currentFilePath ? currentFilePath.replace(/\.[^/.]+$/, '') : undefined}
+        onChainToPdfEditor={(bytes, filename) => {
+          setPendingPdfInjection({ id: Date.now(), bytes, filename });
+          setHasOpenedPdfModal(true);
+          setIsPdfModalOpen(true);
+        }}
       />
 
       {/* PDF 提取與合併工作台（延遲載入） */}
@@ -536,7 +575,12 @@ export const App: React.FC = () => {
         <React.Suspense fallback={null}>
           <PdfWorkbenchModal
             isOpen={isPdfModalOpen}
-            onClose={() => setIsPdfModalOpen(false)}
+            injectedPdf={pendingPdfInjection}
+            onConsumeInjectedPdf={() => setPendingPdfInjection(null)}
+            onClose={() => {
+              setIsPdfModalOpen(false);
+              setCurrentFilePath((prev) => (prev && /\.pdf$/i.test(prev) ? undefined : prev));
+            }}
           />
         </React.Suspense>
       )}

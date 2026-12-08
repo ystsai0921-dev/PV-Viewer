@@ -41,6 +41,12 @@ export interface PdfTextEdit {
   color: string;
   bgColor: string;
   hasWhiteout: boolean;
+  vertical?: boolean;
+  isWatermark?: boolean;
+  opacity?: number;
+  angle?: number;
+  repeatTile?: boolean;
+  tileGap?: number;
 }
 
 export interface PdfPoint {

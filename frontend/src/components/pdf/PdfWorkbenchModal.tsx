@@ -30,6 +30,8 @@ import {
   composePdf,
   inspectPdfBytes,
   parsePageRanges,
+  promptPdfSaveTarget,
+  savePdfToHandle,
   triggerPdfDownload
 } from '../../pdf/pdfEngine';
 import { PdfThumbnailRenderer } from '../../pdf/pdfThumbnailRenderer';
@@ -40,9 +42,16 @@ import { PdfPageEditorModal } from './PdfPageEditorModal';
 interface PdfWorkbenchModalProps {
   isOpen: boolean;
   onClose: () => void;
+  injectedPdf?: { id: number; bytes: Uint8Array; filename: string } | null;
+  onConsumeInjectedPdf?: () => void;
 }
 
-export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({ isOpen, onClose }) => {
+export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({
+  isOpen,
+  onClose,
+  injectedPdf,
+  onConsumeInjectedPdf
+}) => {
   const [fileGroups, setFileGroups] = useState<PdfFileGroup[]>([]);
   const [inspectedSourceId, setInspectedSourceId] = useState<string | null>(null);
   const [rangeInput, setRangeInput] = useState('');
@@ -257,6 +266,71 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({ isOpen, on
     },
     [updateSuggestedFilename]
   );
+
+  // Auto-import PDF piped from PrintModal ("串聯 PDF 工具") and open single-page editor directly
+  useEffect(() => {
+    if (!isOpen || !injectedPdf) return;
+    let cancelled = false;
+    const { bytes, filename } = injectedPdf;
+    onConsumeInjectedPdf?.();
+
+    (async () => {
+      try {
+        const { pageCount } = await inspectPdfBytes(bytes);
+        if (cancelled) return;
+        const sourceId = `src_${Date.now()}_${++idCounterRef.current}`;
+        const badgeColor =
+          PDF_SOURCE_BADGE_COLORS[colorCursorRef.current % PDF_SOURCE_BADGE_COLORS.length];
+        colorCursorRef.current += 1;
+
+        const source: PdfSourceDoc = {
+          id: sourceId,
+          name: filename,
+          size: bytes.byteLength,
+          pageCount,
+          bytes,
+          badgeColor
+        };
+
+        const pages: PdfPageItem[] = [];
+        for (let idx = 0; idx < pageCount; idx++) {
+          pages.push({
+            id: `pg_${sourceId}_${idx}_${++idCounterRef.current}`,
+            sourceId,
+            sourceName: filename,
+            badgeColor,
+            pageIndex: idx,
+            rotation: 0,
+            selected: true
+          });
+        }
+
+        const newGroup: PdfFileGroup = { source, pages, previewIdx: 0 };
+        setFileGroups((prev) => {
+          const merged = [...prev, newGroup];
+          updateSuggestedFilename(merged);
+          return merged;
+        });
+        setInspectedSourceId(null);
+        setStatusMessage({
+          type: 'info',
+          text: `已從列印輸出匯入「${filename}」並開啟單頁編輯器。`
+        });
+        if (pages[0]) {
+          setEditingPageId(pages[0].id);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          const msg = err instanceof Error ? err.message : String(err);
+          setStatusMessage({ type: 'error', text: `匯入串聯 PDF 失敗：${msg}` });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, injectedPdf, onConsumeInjectedPdf, updateSuggestedFilename]);
 
   // ---- File-level handlers (1 card = 1 file) ----
 
@@ -586,17 +660,33 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({ isOpen, on
       return;
     }
 
+    // Prompt save location first while user gesture is active
+    const saveTarget = await promptPdfSaveTarget(outputFilename);
+    if (saveTarget.mode === 'cancelled') {
+      setStatusMessage({ type: 'info', text: '已取消匯出。' });
+      return;
+    }
+
+    const chosenName =
+      saveTarget.mode === 'picker' && saveTarget.handle.name
+        ? saveTarget.handle.name
+        : outputFilename;
+
     setIsExporting(true);
     setStatusMessage(null);
     try {
       const bytes = await composePdf(sourceMap, targetPages, {
-        title: outputFilename.replace(/\.pdf$/i, ''),
+        title: chosenName.replace(/\.pdf$/i, ''),
         watermark
       });
-      triggerPdfDownload(bytes, outputFilename);
+      if (saveTarget.mode === 'picker') {
+        await savePdfToHandle(saveTarget.handle, bytes);
+      } else {
+        triggerPdfDownload(bytes, outputFilename);
+      }
       setStatusMessage({
         type: 'info',
-        text: `已成功${mode === 'selected' ? '提取' : '合併'}並匯出 ${targetPages.length} 頁（${formatFileSize(bytes.byteLength)}）。`
+        text: `已成功${mode === 'selected' ? '提取' : '合併'}並匯出 ${targetPages.length} 頁（${chosenName}・${formatFileSize(bytes.byteLength)}）。`
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

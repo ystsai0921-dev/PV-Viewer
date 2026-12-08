@@ -2,17 +2,19 @@ import React, { useState, useEffect } from 'react';
 import { X, Printer, FileDown, Crop, Maximize, Loader2 } from 'lucide-react';
 
 export type PrintRatioMode = 'free' | 'a_landscape' | 'a_portrait';
+export type PrintColorMode = 'color' | 'grayscale' | 'bw';
 
 interface PrintModalProps {
   isOpen: boolean;
   onClose: () => void;
   onStartRegionSelect: (ratioMode: PrintRatioMode) => void;
-  onCaptureFullViewport: (whitePaper: boolean) => string;
+  onCaptureFullViewport: (whitePaper: boolean, colorMode: PrintColorMode) => string;
   capturedDataUrl: string | null;
   lastScope: 'full' | 'region';
   ratioMode: PrintRatioMode;
   onChangeRatioMode: (mode: PrintRatioMode) => void;
   currentFileName?: string;
+  onChainToPdfEditor?: (pdfBytes: Uint8Array, filename: string) => void;
 }
 
 export const PrintModal: React.FC<PrintModalProps> = ({
@@ -24,13 +26,16 @@ export const PrintModal: React.FC<PrintModalProps> = ({
   lastScope,
   ratioMode,
   onChangeRatioMode,
-  currentFileName = 'drawing'
+  currentFileName = 'drawing',
+  onChainToPdfEditor
 }) => {
   const [scope, setScope] = useState<'full' | 'region'>(lastScope);
   const [paperSize, setPaperSize] = useState<'A4' | 'A3'>('A4');
   const [whitePaper, setWhitePaper] = useState<boolean>(true);
+  const [colorMode, setColorMode] = useState<PrintColorMode>('color');
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [isExporting, setIsExporting] = useState(false);
+  const [chainToPdfEditor, setChainToPdfEditor] = useState(false);
 
   useEffect(() => {
     setScope(lastScope);
@@ -38,13 +43,60 @@ export const PrintModal: React.FC<PrintModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    let cancelled = false;
     if (scope === 'full') {
-      const url = onCaptureFullViewport(whitePaper);
+      const url = onCaptureFullViewport(whitePaper, colorMode);
       setPreviewUrl(url);
     } else if (capturedDataUrl) {
-      setPreviewUrl(capturedDataUrl);
+      if (colorMode === 'color') {
+        setPreviewUrl(capturedDataUrl);
+      } else {
+        const img = new Image();
+        img.onload = () => {
+          if (cancelled) return;
+          const canvas = document.createElement('canvas');
+          canvas.width = img.naturalWidth;
+          canvas.height = img.naturalHeight;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            setPreviewUrl(capturedDataUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0);
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const d = imgData.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const r = d[i];
+            const g = d[i + 1];
+            const b = d[i + 2];
+            if (colorMode === 'bw') {
+              const isBgWhite = r > 242 && g > 242 && b > 242;
+              const v = isBgWhite ? 255 : 0;
+              d[i] = v;
+              d[i + 1] = v;
+              d[i + 2] = v;
+            } else {
+              let lum = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+              if (lum < 245 && lum > 165) {
+                lum = Math.round(115 + (lum - 165) * 0.25);
+              }
+              d[i] = lum;
+              d[i + 1] = lum;
+              d[i + 2] = lum;
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+          setPreviewUrl(canvas.toDataURL('image/png'));
+          canvas.width = 0;
+          canvas.height = 0;
+        };
+        img.src = capturedDataUrl;
+      }
     }
-  }, [isOpen, scope, whitePaper, capturedDataUrl]);
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, scope, whitePaper, colorMode, capturedDataUrl]);
 
   if (!isOpen) return null;
 
@@ -135,8 +187,14 @@ export const PrintModal: React.FC<PrintModalProps> = ({
       pdf.setFillColor(255, 255, 255);
       pdf.rect(0, 0, pageW, pageH, 'F');
       pdf.addImage(previewUrl, 'PNG', offsetX, offsetY, drawW, drawH, undefined, 'FAST');
-      pdf.save(`${baseName}.pdf`);
-      onClose();
+      if (chainToPdfEditor && onChainToPdfEditor) {
+        const arrayBuf = pdf.output('arraybuffer');
+        onClose();
+        onChainToPdfEditor(new Uint8Array(arrayBuf), `${baseName}.pdf`);
+      } else {
+        pdf.save(`${baseName}.pdf`);
+        onClose();
+      }
     } catch (err) {
       alert(`PDF 輸出錯誤: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -265,17 +323,47 @@ export const PrintModal: React.FC<PrintModalProps> = ({
               ))}
             </div>
 
-            {scope === 'full' && (
-              <label className="flex items-center gap-2 cursor-pointer text-[var(--text-primary)]">
+            <div className="flex flex-wrap items-center gap-4">
+              <label
+                className="flex items-center gap-1.5 cursor-pointer text-[var(--text-primary)] select-none"
+                title="自動將所有圖層設為單色灰階 (Monochrome Grayscale)"
+              >
                 <input
                   type="checkbox"
-                  checked={whitePaper}
-                  onChange={(e) => setWhitePaper(e.target.checked)}
+                  checked={colorMode === 'grayscale'}
+                  onChange={() =>
+                    setColorMode((prev) => (prev === 'grayscale' ? 'color' : 'grayscale'))
+                  }
                   className="accent-sky-500 cursor-pointer"
                 />
-                <span>白底工程列印 (省墨模式)</span>
+                <span>灰階列印</span>
               </label>
-            )}
+
+              <label
+                className="flex items-center gap-1.5 cursor-pointer text-[var(--text-primary)] select-none"
+                title="將所有圖層線條與文字轉為純黑白高對比列印"
+              >
+                <input
+                  type="checkbox"
+                  checked={colorMode === 'bw'}
+                  onChange={() => setColorMode((prev) => (prev === 'bw' ? 'color' : 'bw'))}
+                  className="accent-sky-500 cursor-pointer"
+                />
+                <span>黑白列印</span>
+              </label>
+
+              {scope === 'full' && (
+                <label className="flex items-center gap-2 cursor-pointer text-[var(--text-primary)] select-none">
+                  <input
+                    type="checkbox"
+                    checked={whitePaper}
+                    onChange={(e) => setWhitePaper(e.target.checked)}
+                    className="accent-sky-500 cursor-pointer"
+                  />
+                  <span>白底工程列印 (省墨模式)</span>
+                </label>
+              )}
+            </div>
           </div>
 
           {/* Preview Box */}
@@ -309,6 +397,21 @@ export const PrintModal: React.FC<PrintModalProps> = ({
             {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
             <span>轉 PDF 輸出</span>
           </button>
+
+          {onChainToPdfEditor && (
+            <label
+              className="flex items-center gap-1.5 text-[var(--text-primary)] cursor-pointer select-none"
+              title="勾選後，轉出的 PDF 將直接開啟於「PDF 單頁編輯器」中繼續標註、馬賽克或加浮水印"
+            >
+              <input
+                type="checkbox"
+                checked={chainToPdfEditor}
+                onChange={(e) => setChainToPdfEditor(e.target.checked)}
+                className="accent-sky-500 cursor-pointer"
+              />
+              <span>串聯 PDF 工具</span>
+            </label>
+          )}
 
           <button
             type="button"

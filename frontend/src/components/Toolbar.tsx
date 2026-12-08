@@ -331,6 +331,38 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       )
     },
     {
+      id: 'div-5',
+      isDivider: true,
+      render: () => <div className="h-4 w-px bg-[var(--border-main)] mx-1 shrink-0" />
+    },
+    {
+      id: 'theme-toggle',
+      render: () => (
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          title={theme === 'dark' ? '切換至亮色版面 (Light)' : '切換至暗色版面 (Dark)'}
+          className="relative inline-flex items-center w-14 h-7 rounded-full p-1 transition-colors border border-[var(--border-main)] bg-[var(--toolbar-bg)] cursor-pointer shrink-0"
+          aria-label="切換亮暗版面"
+        >
+          <span className="flex w-full items-center justify-between px-1 pointer-events-none">
+            <Moon className={`w-3.5 h-3.5 ${theme === 'dark' ? 'text-[#36e28c]' : 'text-[#c0a5a5]'}`} />
+            <Sun className={`w-3.5 h-3.5 ${theme === 'light' ? 'text-[#984848]' : 'text-[#c0a5a5]'}`} />
+          </span>
+          <span
+            className={`absolute top-1/2 -translate-y-1/2 left-[6px] w-[13px] h-[13px] rounded-full shadow transition-transform duration-200 ${
+              theme === 'light'
+                ? 'translate-x-[29px] bg-[#984848]'
+                : 'translate-x-0 bg-[#36e28c]'
+            }`}
+          />
+        </button>
+      )
+    }
+  ];
+
+  const secondaryItems: ToolbarItemDef[] = [
+    {
       id: 'print',
       isActive: interactionMode === 'printwindow',
       render: () => (
@@ -372,35 +404,6 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         >
           <Wrench className="w-4 h-4" />
           <span>擴充功能</span>
-        </button>
-      )
-    },
-    {
-      id: 'div-5',
-      isDivider: true,
-      render: () => <div className="h-4 w-px bg-[var(--border-main)] mx-1 shrink-0" />
-    },
-    {
-      id: 'theme-toggle',
-      render: () => (
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          title={theme === 'dark' ? '切換至亮色版面 (Light)' : '切換至暗色版面 (Dark)'}
-          className="relative inline-flex items-center w-14 h-7 rounded-full p-1 transition-colors border border-[var(--border-main)] bg-[var(--toolbar-bg)] cursor-pointer shrink-0"
-          aria-label="切換亮暗版面"
-        >
-          <span className="flex w-full items-center justify-between px-1 pointer-events-none">
-            <Moon className={`w-3.5 h-3.5 ${theme === 'dark' ? 'text-[#36e28c]' : 'text-[#c0a5a5]'}`} />
-            <Sun className={`w-3.5 h-3.5 ${theme === 'light' ? 'text-[#984848]' : 'text-[#c0a5a5]'}`} />
-          </span>
-          <span
-            className={`absolute top-1/2 -translate-y-1/2 left-[6px] w-[13px] h-[13px] rounded-full shadow transition-transform duration-200 ${
-              theme === 'light'
-                ? 'translate-x-[29px] bg-[#984848]'
-                : 'translate-x-0 bg-[#36e28c]'
-            }`}
-          />
         </button>
       )
     }
@@ -517,7 +520,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       </div>
 
       {/* Operations Track: left edge flush with main viewport left border */}
-      <div ref={trackRef} className="relative flex-1 min-w-0 flex items-center">
+      <div ref={trackRef} className="relative flex-1 min-w-0 flex flex-col items-start gap-1.5">
         <input
           type="file"
           ref={fileInputRef}
@@ -526,7 +529,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           onChange={handleFileChange}
         />
 
-        {/* Hidden single-row measurement strip */}
+        {/* Hidden single-row measurement strip for Row 1 */}
         <div
           ref={measureRef}
           aria-hidden="true"
@@ -539,7 +542,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           ))}
         </div>
 
-        {/* Visible Toolbar Group */}
+        {/* Row 1: Primary CAD & Viewport Tools */}
         <div className="toolbar-group relative flex items-center gap-1 p-1 rounded-lg shadow-inner max-w-full">
           {visibleItems.map((item) => (
             <div key={item.id} className="flex items-center shrink-0">
@@ -586,6 +589,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               )}
             </div>
           )}
+        </div>
+
+        {/* Row 2: Print, PDF Workbench & Extensions */}
+        <div className="toolbar-group flex flex-wrap items-center gap-1 p-1 rounded-lg shadow-inner max-w-full">
+          {secondaryItems.map((item) => (
+            <div key={item.id} className="flex items-center shrink-0">
+              {item.render()}
+            </div>
+          ))}
         </div>
       </div>
     </header>

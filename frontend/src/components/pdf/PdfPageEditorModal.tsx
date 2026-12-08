@@ -78,6 +78,7 @@ export const PdfPageEditorModal: React.FC<PdfPageEditorModalProps> = ({
   const [textColor, setTextColor] = useState('#111827');
   const [textFontSize, setTextFontSize] = useState(14);
   const [textHasWhiteout, setTextHasWhiteout] = useState(true);
+  const [textVertical, setTextVertical] = useState(false);
   const [zoom, setZoom] = useState(1);
 
   const [edits, setEdits] = useState<PdfPageEdits>(() => cloneEdits(page?.edits));
@@ -94,6 +95,7 @@ export const PdfPageEditorModal: React.FC<PdfPageEditorModalProps> = ({
   } | null>(null);
   const [isLoadingPage, setIsLoadingPage] = useState(false);
   const [stageWidthPx, setStageWidthPx] = useState(0);
+  const [containerSize, setContainerSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
 
   const [drawBox, setDrawBox] = useState<{ x: number; y: number; w: number; h: number } | null>(
     null
@@ -110,6 +112,7 @@ export const PdfPageEditorModal: React.FC<PdfPageEditorModalProps> = ({
     origY: number;
   } | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const stageContainerRef = useRef<HTMLDivElement>(null);
   const idSeqRef = useRef(0);
 
   useEffect(() => {
@@ -140,6 +143,25 @@ export const PdfPageEditorModal: React.FC<PdfPageEditorModalProps> = ({
       cancelled = true;
     };
   }, [isOpen, page, source, renderer]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const el = stageContainerRef.current;
+    if (!el) return;
+    const updateContainer = () => {
+      const style = window.getComputedStyle(el);
+      const padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      const padY = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+      setContainerSize({
+        w: Math.max(120, Math.floor(el.clientWidth - padX - 2)),
+        h: Math.max(120, Math.floor(el.clientHeight - padY - 2))
+      });
+    };
+    updateContainer();
+    const ro = new ResizeObserver(updateContainer);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isOpen, page, source]);
 
   useEffect(() => {
     const el = stageRef.current;
@@ -334,8 +356,13 @@ export const PdfPageEditorModal: React.FC<PdfPageEditorModalProps> = ({
 
     // Click-to-place default box for text tool; ignore tiny accidental clicks for other tools
     if (tool === 'text' && box.w < 0.02 && box.h < 0.02) {
-      box.w = 0.24;
-      box.h = 0.055;
+      if (textVertical) {
+        box.w = 0.055;
+        box.h = 0.24;
+      } else {
+        box.w = 0.24;
+        box.h = 0.055;
+      }
       if (box.x + box.w > 1) box.x = Math.max(0, 1 - box.w);
       if (box.y + box.h > 1) box.y = Math.max(0, 1 - box.h);
     } else if (box.w < 0.012 || box.h < 0.012) {
@@ -380,11 +407,12 @@ export const PdfPageEditorModal: React.FC<PdfPageEditorModalProps> = ({
       next.texts.push({
         id: newId,
         ...box,
-        text: '輸入修改文字',
+        text: '請在此輸入....',
         fontSizePt: textFontSize,
         color: textColor,
         bgColor: '#ffffff',
-        hasWhiteout: textHasWhiteout
+        hasWhiteout: textHasWhiteout,
+        vertical: textVertical
       });
       pushHistory(next);
       setSelectedItem({ kind: 'text', id: newId });
@@ -437,8 +465,11 @@ export const PdfPageEditorModal: React.FC<PdfPageEditorModalProps> = ({
       : 1 / 1.414;
 
   // Compute exact pixel dimensions matching the PDF page aspect ratio to avoid any object-contain letterboxing offset
-  const baseMaxW = typeof window !== 'undefined' ? Math.min(window.innerWidth * 0.78, 920) : 880;
-  const baseMaxH = typeof window !== 'undefined' ? Math.min(window.innerHeight * 0.68, 720) : 640;
+  // Zoom-to-fit (100%): fit to the actual stage container so either width or height fills first
+  const fallbackMaxW = typeof window !== 'undefined' ? Math.max(120, window.innerWidth * 0.85) : 880;
+  const fallbackMaxH = typeof window !== 'undefined' ? Math.max(120, window.innerHeight * 0.75) : 640;
+  const baseMaxW = containerSize.w > 0 ? containerSize.w : fallbackMaxW;
+  const baseMaxH = containerSize.h > 0 ? containerSize.h : fallbackMaxH;
   let baseStageW = baseMaxW;
   let baseStageH = baseStageW / stageAspect;
   if (baseStageH > baseMaxH) {
@@ -621,12 +652,21 @@ export const PdfPageEditorModal: React.FC<PdfPageEditorModalProps> = ({
                   />
                   <span>白底遮蓋舊字</span>
                 </label>
+                <label className="flex items-center gap-1 pdf-wb-caption text-[var(--text-primary)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={textVertical}
+                    onChange={(e) => setTextVertical(e.target.checked)}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>垂直文字</span>
+                </label>
                 <select
                   value={textFontSize}
                   onChange={(e) => setTextFontSize(Number(e.target.value))}
                   className="pdf-wb-input py-1 px-2"
                 >
-                  {[10, 12, 14, 16, 18, 22, 28, 36].map((sz) => (
+                  {[10, 12, 14, 16, 18, 22, 28, 36, 48, 64, 80].map((sz) => (
                     <option key={sz} value={sz}>
                       {sz} pt
                     </option>
@@ -717,58 +757,176 @@ export const PdfPageEditorModal: React.FC<PdfPageEditorModalProps> = ({
 
         {/* Selected Text Inspector Bar */}
         {selectedTextObj && (
-          <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-[var(--border-main)] bg-[var(--surface-recessed)] shrink-0">
-            <span className="pdf-wb-caption text-[var(--accent)] font-semibold">文字內容編輯：</span>
-            <input
-              type="text"
-              value={selectedTextObj.text}
-              onChange={(e) => updateSelectedText({ text: e.target.value })}
-              placeholder="輸入繁體中文或英文內容..."
-              className="pdf-wb-input flex-1 min-w-[220px]"
-            />
-            <label className="flex items-center gap-1 pdf-wb-caption text-[var(--text-primary)] cursor-pointer">
+          <div className="flex flex-col gap-1.5 px-4 py-2 border-b border-[var(--border-main)] bg-[var(--surface-recessed)] shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[var(--accent)] font-semibold">文字內容編輯：</span>
               <input
-                type="checkbox"
-                checked={selectedTextObj.hasWhiteout}
-                onChange={(e) => updateSelectedText({ hasWhiteout: e.target.checked })}
-                className="accent-[var(--accent)]"
+                type="text"
+                value={selectedTextObj.text}
+                onFocus={() => {
+                  if (
+                    selectedTextObj.text === '請在此輸入....' ||
+                    selectedTextObj.text === '輸入修改文字'
+                  ) {
+                    updateSelectedText({ text: '' });
+                  }
+                }}
+                onChange={(e) => updateSelectedText({ text: e.target.value })}
+                placeholder="請在此輸入...."
+                className="pdf-wb-input flex-1 min-w-[200px]"
               />
-              <span>白底遮蓋</span>
-            </label>
-            <select
-              value={selectedTextObj.fontSizePt}
-              onChange={(e) => updateSelectedText({ fontSizePt: Number(e.target.value) })}
-              className="pdf-wb-input py-1 px-2"
-            >
-              {[10, 12, 14, 16, 18, 22, 28, 36].map((sz) => (
-                <option key={sz} value={sz}>
-                  {sz} pt
-                </option>
-              ))}
-            </select>
-            <div className="flex items-center gap-1">
-              {TEXT_COLORS.map((c) => (
-                <button
-                  key={c.hex}
-                  type="button"
-                  title={c.label}
-                  onClick={() => updateSelectedText({ color: c.hex })}
-                  style={{ backgroundColor: c.hex }}
-                  className={`w-4 h-4 rounded-full border cursor-pointer ${
-                    selectedTextObj.color === c.hex
-                      ? 'border-white ring-2 ring-[var(--accent)]'
-                      : 'border-white/40'
-                  }`}
+              {!selectedTextObj.isWatermark && (
+                <label className="flex items-center gap-1 pdf-wb-caption text-[var(--text-primary)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selectedTextObj.hasWhiteout}
+                    onChange={(e) => updateSelectedText({ hasWhiteout: e.target.checked })}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>白底遮蓋</span>
+                </label>
+              )}
+              <label className="flex items-center gap-1 pdf-wb-caption text-[var(--text-primary)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(selectedTextObj.vertical)}
+                  onChange={(e) => updateSelectedText({ vertical: e.target.checked })}
+                  className="accent-[var(--accent)]"
                 />
-              ))}
+                <span>垂直文字</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextWm = !selectedTextObj.isWatermark;
+                  updateSelectedText({
+                    isWatermark: nextWm,
+                    hasWhiteout: nextWm ? false : selectedTextObj.hasWhiteout,
+                    opacity: selectedTextObj.opacity ?? 0.28,
+                    angle: selectedTextObj.angle ?? 0,
+                    repeatTile: selectedTextObj.repeatTile ?? false,
+                    tileGap: selectedTextObj.tileGap ?? 80
+                  });
+                }}
+                className={`pdf-wb-btn py-1 ${
+                  selectedTextObj.isWatermark ? 'pdf-wb-btn-primary' : ''
+                }`}
+              >
+                <span>{selectedTextObj.isWatermark ? '✓ 已轉為浮水印' : '轉為浮水印'}</span>
+              </button>
+              <select
+                value={selectedTextObj.fontSizePt}
+                onChange={(e) => updateSelectedText({ fontSizePt: Number(e.target.value) })}
+                className="pdf-wb-input py-1 px-2"
+              >
+                {[10, 12, 14, 16, 18, 22, 28, 36, 48, 64, 80].map((sz) => (
+                  <option key={sz} value={sz}>
+                    {sz} pt
+                  </option>
+                ))}
+              </select>
+              <div className="flex items-center gap-1">
+                {TEXT_COLORS.map((c) => (
+                  <button
+                    key={c.hex}
+                    type="button"
+                    title={c.label}
+                    onClick={() => updateSelectedText({ color: c.hex })}
+                    style={{ backgroundColor: c.hex }}
+                    className={`w-4 h-4 rounded-full border cursor-pointer ${
+                      selectedTextObj.color === c.hex
+                        ? 'border-white ring-2 ring-[var(--accent)]'
+                        : 'border-white/40'
+                    }`}
+                  />
+                ))}
+              </div>
             </div>
+
+            {selectedTextObj.isWatermark && (
+              <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-[var(--border-main)]/60">
+                <span className="pdf-wb-caption text-[var(--accent)] font-semibold">
+                  浮水印設定（背景全透明）：
+                </span>
+                <label className="flex items-center gap-1.5 pdf-wb-caption text-[var(--text-primary)]">
+                  <span>透明度</span>
+                  <input
+                    type="range"
+                    min={0.1}
+                    max={1}
+                    step={0.05}
+                    value={selectedTextObj.opacity ?? 0.28}
+                    onChange={(e) => updateSelectedText({ opacity: Number(e.target.value) })}
+                    className="w-24 accent-[var(--accent)] cursor-pointer"
+                  />
+                  <span className="min-w-[36px] text-right">
+                    {Math.round((selectedTextObj.opacity ?? 0.28) * 100)}%
+                  </span>
+                </label>
+
+                <div className="flex items-center gap-1">
+                  <span className="pdf-wb-caption text-[var(--text-secondary)]">角度：</span>
+                  {[
+                    { label: '水平 0°', val: 0 },
+                    { label: '+45°', val: 45 },
+                    { label: '-45°', val: -45 }
+                  ].map((opt) => (
+                    <button
+                      key={opt.val}
+                      type="button"
+                      onClick={() => updateSelectedText({ angle: opt.val })}
+                      className={`pdf-wb-btn py-0.5 px-2 ${
+                        (selectedTextObj.angle ?? 0) === opt.val ? 'pdf-wb-btn-primary' : ''
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <label className="flex items-center gap-1 pdf-wb-caption text-[var(--text-primary)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(selectedTextObj.repeatTile)}
+                    onChange={(e) => updateSelectedText({ repeatTile: e.target.checked })}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>Repeat Tile（重複平鋪）</span>
+                </label>
+
+                {selectedTextObj.repeatTile && (
+                  <label className="flex items-center gap-1.5 pdf-wb-caption text-[var(--text-primary)]">
+                    <span>間隙大小</span>
+                    <input
+                      type="range"
+                      min={20}
+                      max={240}
+                      step={10}
+                      value={selectedTextObj.tileGap ?? 80}
+                      onChange={(e) => updateSelectedText({ tileGap: Number(e.target.value) })}
+                      className="w-24 accent-[var(--accent)] cursor-pointer"
+                    />
+                    <span className="min-w-[42px] text-right">
+                      {selectedTextObj.tileGap ?? 80} pt
+                    </span>
+                  </label>
+                )}
+              </div>
+            )}
           </div>
         )}
 
         {/* Interactive Page Stage */}
-        <div className="flex-1 overflow-auto bg-[var(--app-bg)] p-6 flex">
+        <div
+          ref={stageContainerRef}
+          style={{ padding: '16px' }}
+          className="flex-1 overflow-auto bg-[var(--app-bg)] p-4 flex"
+        >
           {isLoadingPage || !pagePreview ? (
-            <div className="m-auto flex flex-col items-center gap-2 text-[var(--text-secondary)]">
+            <div
+              style={{ margin: 'auto' }}
+              className="m-auto flex flex-col items-center gap-2 text-[var(--text-secondary)]"
+            >
               <Loader2 className="w-8 h-8 animate-spin text-[var(--accent)]" />
               <span className="pdf-wb-text">正在渲染高解析頁面…</span>
             </div>
@@ -786,7 +944,8 @@ export const PdfPageEditorModal: React.FC<PdfPageEditorModalProps> = ({
               }}
               style={{
                 width: `${stageW}px`,
-                height: `${stageH}px`
+                height: `${stageH}px`,
+                margin: 'auto'
               }}
               className={`m-auto shrink-0 relative bg-white shadow-2xl rounded-sm overflow-hidden select-none ${
                 tool === 'select' ? 'cursor-default' : 'cursor-crosshair'
@@ -963,6 +1122,65 @@ export const PdfPageEditorModal: React.FC<PdfPageEditorModalProps> = ({
                     ? stageWidthPx / pagePreview.widthPt
                     : zoom;
                 const displayFontPx = Math.max(8, t.fontSizePt * pxPerPt);
+
+                if (t.isWatermark && t.repeatTile) {
+                  const wmOpacity = t.opacity ?? 0.28;
+                  const wmAngle = t.angle ?? 0;
+                  const gapPx = Math.max(10, (t.tileGap ?? 80) * pxPerPt);
+                  const tileCount = 36;
+                  return (
+                    <div
+                      key={t.id}
+                      onMouseDown={(e) => {
+                        if (tool !== 'select') return;
+                        e.stopPropagation();
+                        setSelectedItem({ kind: 'text', id: t.id });
+                      }}
+                      style={{
+                        inset: 0,
+                        pointerEvents: tool === 'select' ? 'auto' : 'none'
+                      }}
+                      className={`absolute overflow-hidden select-none ${
+                        tool === 'select' ? 'cursor-pointer' : ''
+                      } ${isSel ? 'ring-2 ring-inset ring-[var(--accent)]' : ''}`}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          alignContent: 'center',
+                          gap: `${gapPx}px`,
+                          width: '140%',
+                          height: '140%',
+                          marginLeft: '-20%',
+                          marginTop: '-20%'
+                        }}
+                      >
+                        {Array.from({ length: tileCount }).map((_, idx) => (
+                          <span
+                            key={idx}
+                            style={
+                              {
+                                color: t.color,
+                                opacity: wmOpacity,
+                                transform: `rotate(${-wmAngle}deg)`,
+                                writingMode: t.vertical ? 'vertical-rl' : undefined,
+                                textOrientation: t.vertical ? 'mixed' : undefined,
+                                '--overlay-font-size': `${displayFontPx}px`
+                              } as React.CSSProperties
+                            }
+                            className="pdf-wb-overlay-text whitespace-pre font-semibold inline-block shrink-0"
+                          >
+                            {t.text}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                }
+
                 return (
                   <div
                     key={t.id}
@@ -987,8 +1205,16 @@ export const PdfPageEditorModal: React.FC<PdfPageEditorModalProps> = ({
                         top: `${t.y * 100}%`,
                         minWidth: `${t.w * 100}%`,
                         minHeight: `${t.h * 100}%`,
-                        backgroundColor: t.hasWhiteout ? t.bgColor : 'transparent',
+                        backgroundColor: !t.isWatermark && t.hasWhiteout ? t.bgColor : 'transparent',
                         color: t.color,
+                        opacity: t.isWatermark ? (t.opacity ?? 0.28) : 1,
+                        transform: t.isWatermark ? `rotate(${-(t.angle ?? 0)}deg)` : undefined,
+                        transformOrigin: 'center center',
+                        display: t.isWatermark ? 'flex' : undefined,
+                        alignItems: t.isWatermark ? 'center' : undefined,
+                        justifyContent: t.isWatermark ? 'center' : undefined,
+                        writingMode: t.vertical ? 'vertical-rl' : undefined,
+                        textOrientation: t.vertical ? 'mixed' : undefined,
                         '--overlay-font-size': `${displayFontPx}px`
                       } as React.CSSProperties
                     }

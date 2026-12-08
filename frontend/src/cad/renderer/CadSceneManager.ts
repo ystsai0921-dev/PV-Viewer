@@ -95,7 +95,7 @@ export class CadSceneManager {
   private callbacks: SceneManagerCallbacks;
   public currentModelData: CadModelData | null = null;
   public initialView: 'front' | 'iso' = 'iso';
-  public currentTheme: 'dark' | 'light' = 'dark';
+  public currentTheme: 'dark' | 'light' | 'christmas' = 'dark';
 
   private resizeObserver: ResizeObserver | null = null;
 
@@ -164,6 +164,7 @@ export class CadSceneManager {
     this.scene.add(this.modelGroup);
 
     this.helpersGroup = new THREE.Group();
+    this.helpersGroup.visible = false;
     this.scene.add(this.helpersGroup);
 
     this.measurementGroup = new THREE.Group();
@@ -1331,7 +1332,7 @@ export class CadSceneManager {
     const size = box.getSize(new THREE.Vector3());
     const is2D = size.z < 1e-2 || size.z / Math.max(size.x, size.y, 1) < 0.01;
     const is3DModel = data.category === 'mesh_3d' || data.category === 'solidworks' || !is2D;
-    this.helpersGroup.visible = !is3DModel;
+    this.helpersGroup.visible = false;
     this.initialView = !is3DModel && (data.format === 'dwg' || data.category === 'autocad') ? 'front' : 'iso';
     this.fitToModel(this.initialView);
     if (this.currentTheme === 'light') {
@@ -1821,7 +1822,8 @@ export class CadSceneManager {
 
   public captureViewportImage(
     cropRect?: { left: number; top: number; width: number; height: number } | null,
-    forceWhitePaper = false
+    forceWhitePaper = false,
+    colorMode: 'color' | 'grayscale' | 'bw' = 'color'
   ): string {
     const prevTheme = this.currentTheme;
     const prevHelpers = this.helpersGroup.visible;
@@ -1831,12 +1833,65 @@ export class CadSceneManager {
     const viewW = Math.max(1, Math.round(domRect.width || canvas.clientWidth || 1280));
     const viewH = Math.max(1, Math.round(domRect.height || canvas.clientHeight || 720));
 
-    if (forceWhitePaper && prevTheme === 'dark') {
+    if (forceWhitePaper && prevTheme !== 'light') {
       this.setTheme('light');
     }
     const prevBg = this.scene.background;
     if (forceWhitePaper) {
       this.scene.background = new THREE.Color(0xffffff);
+    }
+
+    if (colorMode !== 'color') {
+      const isWhiteBg = forceWhitePaper || prevTheme === 'light';
+      this.modelGroup.traverse((obj) => {
+        if (obj.userData?.isBatchedLines || obj.userData?.isBatchedFaces || obj.userData?.isBatchedText) {
+          const geom = (obj as THREE.LineSegments | THREE.Mesh).geometry;
+          const colAttr = geom?.getAttribute('color') as THREE.BufferAttribute | undefined;
+          if (colAttr) {
+            const arr = colAttr.array as Float32Array;
+            if (!geom.userData.origColors) {
+              geom.userData.origColors = new Float32Array(arr);
+            }
+            for (let i = 0; i < arr.length; i += 3) {
+              if (colorMode === 'bw') {
+                const v = isWhiteBg ? 0 : 1;
+                arr[i] = v;
+                arr[i + 1] = v;
+                arr[i + 2] = v;
+              } else {
+                let lum = 0.299 * arr[i] + 0.587 * arr[i + 1] + 0.114 * arr[i + 2];
+                if (isWhiteBg && lum > 0.65) {
+                  lum = 0.45 + (lum - 0.65) * 0.25;
+                }
+                arr[i] = lum;
+                arr[i + 1] = lum;
+                arr[i + 2] = lum;
+              }
+            }
+            colAttr.needsUpdate = true;
+          }
+          return;
+        }
+
+        const mat = (obj as THREE.Mesh | THREE.Line).material as
+          | THREE.LineBasicMaterial
+          | THREE.MeshBasicMaterial
+          | undefined;
+        if (!mat || Array.isArray(mat) || !mat.color) return;
+        if (obj.userData?.cadEntity?.type === 'OLE_IMAGE') return;
+        if (obj.userData._origColorHex === undefined) {
+          obj.userData._origColorHex = mat.color.getHex();
+        }
+        if (colorMode === 'bw') {
+          mat.color.setHex(isWhiteBg ? 0x000000 : 0xffffff);
+        } else {
+          let lum = 0.299 * mat.color.r + 0.587 * mat.color.g + 0.114 * mat.color.b;
+          if (isWhiteBg && lum > 0.65) {
+            lum = 0.45 + (lum - 0.65) * 0.25;
+          }
+          mat.color.setRGB(lum, lum, lum);
+        }
+      });
     }
     // Always hide grid and coordinate axes during print / PDF capture
     this.helpersGroup.visible = false;
@@ -1890,9 +1945,9 @@ export class CadSceneManager {
       this.renderer.setPixelRatio(prevPixelRatio);
       this.renderer.setSize(viewW, viewH, false);
     }
-    if (forceWhitePaper) {
-      if (prevTheme === 'dark') {
-        this.setTheme('dark');
+    if (forceWhitePaper || colorMode !== 'color') {
+      if (prevTheme !== 'light' || colorMode !== 'color') {
+        this.setTheme(prevTheme);
       } else {
         this.scene.background = prevBg;
       }
@@ -1903,10 +1958,11 @@ export class CadSceneManager {
     return dataUrl;
   }
 
-  public setTheme(theme: 'dark' | 'light') {
+  public setTheme(theme: 'dark' | 'light' | 'christmas') {
     this.currentTheme = theme;
     const isLight = theme === 'light';
-    this.scene.background = new THREE.Color(isLight ? 0xf2eeee : 0x1f1515);
+    const bgHex = theme === 'christmas' ? 0xa63437 : isLight ? 0xf2eeee : 0x1f1515;
+    this.scene.background = new THREE.Color(bgHex);
 
     // Refresh grid colors using cached bounding box (O(1))
     const box = this.cachedModelBox ? this.cachedModelBox.clone() : new THREE.Box3().setFromObject(this.modelGroup);
@@ -1959,6 +2015,8 @@ export class CadSceneManager {
       const b = orig & 255;
       if (r > 230 && g > 230 && b > 230) {
         mat.color.setHex(isLight ? 0x0f172a : orig);
+      } else {
+        mat.color.setHex(orig);
       }
     });
     this.needsRender = true;

@@ -3,6 +3,7 @@ import { CadSceneManager } from '../cad/renderer/CadSceneManager';
 import type { MeasureResult, MeasureHoverState } from '../cad/renderer/CadSceneManager';
 import type { CadModelData, SelectedCadObject } from '../types/cad';
 import { Loader2, Scissors, UploadCloud, FileText } from 'lucide-react';
+import { SnowfallOverlay } from './SnowfallOverlay';
 
 interface ViewportProps {
   modelData: CadModelData | null;
@@ -24,6 +25,8 @@ interface ViewportProps {
   onPrintWindowComplete?: (rect: { left: number; top: number; width: number; height: number }) => void;
   onModeExit?: () => void;
   sceneManagerRef: React.MutableRefObject<CadSceneManager | null>;
+  isChristmasTheme?: boolean;
+  onToggleChristmasPreview?: () => void;
 }
 
 export const Viewport: React.FC<ViewportProps> = ({
@@ -44,12 +47,15 @@ export const Viewport: React.FC<ViewportProps> = ({
   printRatioMode = 'free',
   onPrintWindowComplete,
   onModeExit,
-  sceneManagerRef
+  sceneManagerRef,
+  isChristmasTheme = false,
+  onToggleChristmasPreview
 }) => {
   const canvasHostRef = useRef<HTMLDivElement>(null);
   const [sectionDist, setSectionDist] = useState(0);
   const [sectionAxis, setSectionAxis] = useState<'x' | 'y' | 'z'>('z');
   const [zoomRect, setZoomRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const [isSnowOn, setIsSnowOn] = useState(true);
   const [selectBoxRect, setSelectBoxRect] = useState<{ left: number; top: number; width: number; height: number; crossing: boolean } | null>(null);
   const [printRect, setPrintRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const [measureHover, setMeasureHover] = useState<MeasureHoverState | null>(null);
@@ -459,6 +465,8 @@ export const Viewport: React.FC<ViewportProps> = ({
       )}
 
       {/* HUD Info Bottom-Left */}
+      <SnowfallOverlay enabled={isChristmasTheme && isSnowOn} />
+
       <div className="absolute bottom-3 left-3 z-10 text-[11px] text-[var(--text-secondary)] pointer-events-none bg-[var(--surface-recessed)] px-2.5 py-1.5 rounded border border-[var(--border-main)] backdrop-blur-sm">
         <div>視角控制: <span className="text-[var(--text-primary)]">中鍵 Orbit ｜ Shift+中鍵 Pan ｜ 滾輪 Zoom</span></div>
         <div>互動: <span className="text-[var(--accent)]">左鍵 拾取圖元</span> ｜ <span className="text-[#d4a5a5]">右鍵 擴充功能視窗</span></div>
@@ -477,8 +485,36 @@ export const Viewport: React.FC<ViewportProps> = ({
             </span>
           </div>
         )}
+        {isChristmasTheme && (
+          <button
+            type="button"
+            onClick={() => setIsSnowOn((prev) => !prev)}
+            title={isSnowOn ? '關閉飄雪動畫' : '開啟飄雪動畫'}
+            aria-label="開啟或關閉飄雪動畫"
+            className={`text-[11px] px-1.5 py-1 rounded border bg-[var(--surface-recessed)] backdrop-blur-sm cursor-pointer transition-all shrink-0 ${
+              isSnowOn
+                ? 'border-[var(--border-hover)] opacity-100'
+                : 'border-[var(--border-main)] opacity-45 hover:opacity-90'
+            }`}
+          >
+            ⛄
+          </button>
+        )}
+        {import.meta.env.VITE_LOCAL_CHRISTMAS_PREVIEW === 'true' && onToggleChristmasPreview && (
+          <button
+            type="button"
+            onClick={onToggleChristmasPreview}
+            title={isChristmasTheme ? '本機預覽：切回原版配色' : '本機預覽：切換質感耶誕配色'}
+            aria-label="本機切換質感耶誕配色"
+            className={`text-[11px] px-1.5 py-1 rounded border border-[var(--border-main)] bg-[var(--surface-recessed)] backdrop-blur-sm cursor-pointer transition-opacity shrink-0 ${
+              isChristmasTheme ? 'opacity-100 text-[var(--accent-solid)]' : 'opacity-30 hover:opacity-100 text-[var(--text-secondary)]'
+            }`}
+          >
+            🎄
+          </button>
+        )}
         <div className="text-[11px] text-[var(--text-secondary)] bg-[var(--surface-recessed)] px-2 py-1 rounded border border-[var(--border-main)] backdrop-blur-sm select-none pointer-events-none shrink-0">
-          v1.4
+          v1.5
         </div>
       </div>
     </div>
