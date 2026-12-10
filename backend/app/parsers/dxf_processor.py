@@ -354,8 +354,25 @@ class DxfProcessor:
                 elif etype == "ARC":
                     center = [float(e.dxf.center.x), float(e.dxf.center.y), float(e.dxf.center.z)]
                     r = float(e.dxf.radius)
-                    update_bounds(center[0] - r, center[1] - r, center[2])
-                    update_bounds(center[0] + r, center[1] + r, center[2])
+                    s_deg = float(e.dxf.start_angle)
+                    e_deg = float(e.dxf.end_angle)
+                    s_rad = math.radians(s_deg)
+                    e_rad = math.radians(e_deg)
+                    update_bounds(center[0] + r * math.cos(s_rad), center[1] + r * math.sin(s_rad), center[2])
+                    update_bounds(center[0] + r * math.cos(e_rad), center[1] + r * math.sin(e_rad), center[2])
+                    two_pi = math.pi * 2.0
+                    sw = e_rad - s_rad
+                    if sw < 0:
+                        sw = sw % two_pi
+                    if sw >= two_pi:
+                        update_bounds(center[0] - r, center[1] - r, center[2])
+                        update_bounds(center[0] + r, center[1] + r, center[2])
+                    else:
+                        s_norm = s_rad % two_pi
+                        for card in (0.0, math.pi * 0.5, math.pi, math.pi * 1.5):
+                            delta = (card - s_norm) % two_pi
+                            if 0.0 < delta < sw:
+                                update_bounds(center[0] + r * math.cos(card), center[1] + r * math.sin(card), center[2])
                     arcs.append({
                         "id": eid,
                         "type": "ARC",
@@ -363,8 +380,8 @@ class DxfProcessor:
                         "color": entity_color,
                         "center": center,
                         "radius": r,
-                        "start_angle": float(e.dxf.start_angle),
-                        "end_angle": float(e.dxf.end_angle)
+                        "start_angle": s_deg,
+                        "end_angle": e_deg
                     })
 
                 elif etype in ("LWPOLYLINE", "POLYLINE"):

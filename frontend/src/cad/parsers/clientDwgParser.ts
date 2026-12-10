@@ -15,6 +15,7 @@ import {
   round4,
   tessellateBulge,
   textAlignToAttachment,
+  updateArcBounds,
   xformPt,
   type Mat34,
   type Vec3
@@ -403,8 +404,9 @@ export function convertDwgDatabaseToCadModel(
       if (u.ok) {
         const tc = xformPt(c[0], c[1], c[2], em);
         const tr = round4(r * u.scale);
-        upd(tc[0] - tr, tc[1] - tr, tc[2]);
-        upd(tc[0] + tr, tc[1] + tr, tc[2]);
+        const startDeg = sRad * RAD_TO_DEG + u.rotDeg;
+        const endDeg = eRad * RAD_TO_DEG + u.rotDeg;
+        updateArcBounds(tc[0], tc[1], tc[2], tr, startDeg, endDeg, upd);
         arcsOut.push({
           id: eid,
           type: 'ARC',
@@ -412,8 +414,8 @@ export function convertDwgDatabaseToCadModel(
           color,
           center: tc,
           radius: tr,
-          start_angle: round4(sRad * RAD_TO_DEG + u.rotDeg),
-          end_angle: round4(eRad * RAD_TO_DEG + u.rotDeg)
+          start_angle: startDeg,
+          end_angle: endDeg
         });
       } else {
         let sw = eRad - sRad;

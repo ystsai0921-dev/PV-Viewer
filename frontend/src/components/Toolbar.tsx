@@ -109,7 +109,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       render: () => (
         <button
           className="btn-toolbar"
-          title="開啟圖檔 (.dwg, .dxf, .dwf, .dwfx, .dws, .dwt, .sldasm, .slddrw, .sldprt, .step, .stp, .glb, .stl)"
+          title="開啟圖檔 (.dwg, .dxf, .dwf, .dwfx, .dws, .dwt, .sldasm, .slddrw, .sldprt, .step, .stp, .glb, .stl, .skp)"
           onClick={async () => {
             if (onOpenNativeDialog) {
               const handled = await onOpenNativeDialog();
@@ -525,7 +525,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           type="file"
           ref={fileInputRef}
           className="hidden"
-          accept=".dwg,.dxf,.dwf,.dwfx,.dws,.dwt,.sldasm,.slddrw,.sldprt,.step,.stp,.iges,.igs,.glb,.gltf,.stl"
+          accept=".dwg,.dxf,.dwf,.dwfx,.dws,.dwt,.sldasm,.slddrw,.sldprt,.step,.stp,.iges,.igs,.glb,.gltf,.stl,.skp"
           onChange={handleFileChange}
         />
 

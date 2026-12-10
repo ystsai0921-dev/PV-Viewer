@@ -161,6 +161,45 @@ export function round4(v: number): number {
   return Math.round(v * 10000) / 10000;
 }
 
+const TWO_PI = Math.PI * 2;
+const CARDINAL_ANGLES = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
+
+/**
+ * Update a 3D bounding box with the exact tight extents of a 2D circular arc
+ * (counter-clockwise from startDeg to endDeg in the XY plane).
+ * Prevents huge-radius small-sweep arcs from inflating model bounds by orders of magnitude.
+ */
+export function updateArcBounds(
+  cx: number,
+  cy: number,
+  cz: number,
+  r: number,
+  startDeg: number,
+  endDeg: number,
+  upd: (x: number, y: number, z: number) => void
+): void {
+  const sRad = (startDeg * Math.PI) / 180;
+  const eRad = (endDeg * Math.PI) / 180;
+  upd(cx + r * Math.cos(sRad), cy + r * Math.sin(sRad), cz);
+  upd(cx + r * Math.cos(eRad), cy + r * Math.sin(eRad), cz);
+
+  let sweep = eRad - sRad;
+  if (sweep < 0) sweep = ((sweep % TWO_PI) + TWO_PI) % TWO_PI;
+  if (sweep >= TWO_PI) {
+    upd(cx - r, cy - r, cz);
+    upd(cx + r, cy + r, cz);
+    return;
+  }
+  const sNorm = ((sRad % TWO_PI) + TWO_PI) % TWO_PI;
+  for (let i = 0; i < 4; i++) {
+    const a = CARDINAL_ANGLES[i];
+    const delta = ((a - sNorm) % TWO_PI + TWO_PI) % TWO_PI;
+    if (delta > 0 && delta < sweep) {
+      upd(cx + r * Math.cos(a), cy + r * Math.sin(a), cz);
+    }
+  }
+}
+
 export function xformPt(x: number, y: number, z: number, m: Mat34 | null): Vec3 {
   if (!m) return [round4(x), round4(y), round4(z)];
   return [

@@ -499,9 +499,10 @@ export class CadSceneManager {
     if (entity.type === 'ARC' && entity.center && entity.radius !== undefined) {
       const pts: [number, number, number][] = [];
       const [cx, cy, cz] = entity.center;
-      const s = ((entity.start_angle || 0) * Math.PI) / 180;
-      const e = ((entity.end_angle || 360) * Math.PI) / 180;
-      const sweep = e >= s ? e - s : e + Math.PI * 2 - s;
+      const s = ((entity.start_angle ?? 0) * Math.PI) / 180;
+      const e = ((entity.end_angle ?? 360) * Math.PI) / 180;
+      let sweep = e - s;
+      if (sweep < 0) sweep = ((sweep % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
       const segs = 16;
       for (let i = 0; i <= segs; i++) {
         const th = s + (i / segs) * sweep;
@@ -946,9 +947,10 @@ export class CadSceneManager {
     if (entities.arcs) {
       for (const a of entities.arcs) {
         if (!a.center || a.radius === undefined) continue;
-        const startRad = (a.start_angle || 0) * (Math.PI / 180);
-        const endRad = (a.end_angle || 360) * (Math.PI / 180);
-        const sweep = endRad >= startRad ? endRad - startRad : endRad + Math.PI * 2 - startRad;
+        const startRad = (a.start_angle ?? 0) * (Math.PI / 180);
+        const endRad = (a.end_angle ?? 360) * (Math.PI / 180);
+        let sweep = endRad - startRad;
+        if (sweep < 0) sweep = ((sweep % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
         const segs = Math.max(8, Math.min(32, Math.ceil(sweep / (Math.PI / 16))));
         const b = getLineBatch(a.layer);
         const [r, g, bl] = getRGB(a.color);

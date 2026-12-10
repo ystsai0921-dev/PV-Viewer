@@ -14,7 +14,8 @@ export type SupportedCadFormat =
   | 'igs'
   | 'glb'
   | 'gltf'
-  | 'stl';
+  | 'stl'
+  | 'skp';
 
 export interface CadLayer {
   name: string;

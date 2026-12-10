@@ -14,6 +14,7 @@ import {
   round4,
   tessellateBulge,
   textAlignToAttachment,
+  updateArcBounds,
   xformPt,
   type Mat34,
   type Vec3
@@ -1090,8 +1091,9 @@ export function parseDxfClientSide(
       if (u.ok) {
         const tc = xformPt(ent.c[0], ent.c[1], ent.c[2], em);
         const tr = round4(r * u.scale);
-        upd(tc[0] - tr, tc[1] - tr, tc[2]);
-        upd(tc[0] + tr, tc[1] + tr, tc[2]);
+        const startDeg = sa + u.rotDeg;
+        const endDeg = ea + u.rotDeg;
+        updateArcBounds(tc[0], tc[1], tc[2], tr, startDeg, endDeg, upd);
         arcsOut.push({
           id: eid,
           type: 'ARC',
@@ -1099,8 +1101,8 @@ export function parseDxfClientSide(
           color,
           center: tc,
           radius: tr,
-          start_angle: round4(sa + u.rotDeg),
-          end_angle: round4(ea + u.rotDeg)
+          start_angle: startDeg,
+          end_angle: endDeg
         });
       } else {
         const sRad = (sa * Math.PI) / 180;

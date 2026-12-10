@@ -213,7 +213,7 @@ export const Viewport: React.FC<ViewportProps> = ({
               請將圖檔拖曳至此視窗中，或點擊上方「開啟圖檔」
             </div>
             <div className="text-[var(--text-secondary)] text-xs">
-              支援格式：.dwg / .dxf / .dwf / .dwfx / .dws / .dwt / .step / .stp / .glb / .stl / .sldasm / .slddrw / .sldprt
+              支援格式：.dwg / .dxf / .dwf / .dwfx / .dws / .dwt / .step / .stp / .glb / .stl / .skp / .sldasm / .slddrw / .sldprt
             </div>
           </div>
         </div>
@@ -514,7 +514,7 @@ export const Viewport: React.FC<ViewportProps> = ({
           </button>
         )}
         <div className="text-[11px] text-[var(--text-secondary)] bg-[var(--surface-recessed)] px-2 py-1 rounded border border-[var(--border-main)] backdrop-blur-sm select-none pointer-events-none shrink-0">
-          v1.6
+          v1.7
         </div>
       </div>
     </div>

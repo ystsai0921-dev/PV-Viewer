@@ -145,6 +145,9 @@ export default defineConfig({
     serveWasmAssetsPlugin(),
     servePdfJsAssetsPlugin()
   ],
+  optimizeDeps: {
+    include: ['openskp']
+  },
   worker: {
     format: 'es'
   },

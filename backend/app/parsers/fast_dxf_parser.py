@@ -1498,12 +1498,29 @@ class FastDxfParser:
                 if ok_u:
                     tc = xform_pt(c[0], c[1], c[2], em)
                     tr = round(r * sc, 4)
-                    upd(tc[0] - tr, tc[1] - tr, tc[2])
-                    upd(tc[0] + tr, tc[1] + tr, tc[2])
+                    s_deg = sa + rot_d
+                    e_deg = ea + rot_d
+                    s_rad = math.radians(s_deg)
+                    e_rad = math.radians(e_deg)
+                    upd(tc[0] + tr * math.cos(s_rad), tc[1] + tr * math.sin(s_rad), tc[2])
+                    upd(tc[0] + tr * math.cos(e_rad), tc[1] + tr * math.sin(e_rad), tc[2])
+                    two_pi = math.pi * 2.0
+                    sw = e_rad - s_rad
+                    if sw < 0:
+                        sw = sw % two_pi
+                    if sw >= two_pi:
+                        upd(tc[0] - tr, tc[1] - tr, tc[2])
+                        upd(tc[0] + tr, tc[1] + tr, tc[2])
+                    else:
+                        s_norm = s_rad % two_pi
+                        for card in (0.0, math.pi * 0.5, math.pi, math.pi * 1.5):
+                            delta = (card - s_norm) % two_pi
+                            if 0.0 < delta < sw:
+                                upd(tc[0] + tr * math.cos(card), tc[1] + tr * math.sin(card), tc[2])
                     arcs_out.append({
                         "id": eid, "type": "ARC", "layer": eff_layer, "color": color,
                         "center": [tc[0], tc[1], tc[2]], "radius": tr,
-                        "start_angle": round(sa + rot_d, 4), "end_angle": round(ea + rot_d, 4),
+                        "start_angle": s_deg, "end_angle": e_deg,
                     })
                 else:
                     s_rad = math.radians(sa)

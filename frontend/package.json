@@ -20,6 +20,7 @@
     "jszip": "^3.10.2",
     "lucide-react": "^1.52.0",
     "occt-import-js": "^0.0.23",
+    "openskp": "^1.8.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.2.8",

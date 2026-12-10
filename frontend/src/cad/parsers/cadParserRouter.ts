@@ -3,6 +3,7 @@ import { parseDwgClientSide } from './clientDwgParser';
 import { parseDxfClientSide } from './clientDxfParser';
 import { parseDwfClientSide } from './clientDwfParser';
 import { parseMesh3dDirectClientSide, parseStepIgesClientSide } from './clientMesh3dParser';
+import { parseSkpClientSide } from './clientSkpParser';
 import { parseSolidWorksClientSide } from './clientSolidWorksParser';
 
 let dwgWorker: Worker | null = null;
@@ -113,7 +114,12 @@ export async function parseCadFileClientSide(file: File): Promise<CadModelData> 
     return parseMesh3dDirectClientSide(buffer, filename, ext);
   }
 
+  // 7. SketchUp (.skp) via openskp (v4–2025+) + built-in SketchUp 3 extractor
+  if (ext === 'skp') {
+    return parseSkpClientSide(buffer, filename);
+  }
+
   throw new Error(
-    `不支援的檔案格式: .${ext}。支援格式包含 AutoCAD (.dwg, .dxf, .dwf, .dwfx, .dws, .dwt)、SolidWorks (.sldasm, .slddrw, .sldprt) 與 3D 模型 (.step, .stp, .iges, .igs, .glb, .gltf, .stl)`
+    `不支援的檔案格式: .${ext}。支援格式包含 AutoCAD (.dwg, .dxf, .dwf, .dwfx, .dws, .dwt)、SolidWorks (.sldasm, .slddrw, .sldprt) 與 3D 模型 (.step, .stp, .iges, .igs, .glb, .gltf, .stl, .skp)`
   );
 }
