@@ -23,14 +23,15 @@ self.onmessage = async (ev: MessageEvent<ParseRequest>) => {
         if (!ptr) {
           throw new Error('不支援此二進位 DXF 格式，建議另存為 ASCII DXF 或 DWG。');
         }
+        let db;
         try {
-          const db = libredwg.convert(ptr);
-          const data = convertDwgDatabaseToCadModel(db, filename, format);
-          self.postMessage({ id, ok: true, data });
-          return;
+          db = libredwg.convert(ptr);
         } finally {
           libredwg.dwg_free(ptr);
         }
+        const data = convertDwgDatabaseToCadModel(db, filename, format);
+        self.postMessage({ id, ok: true, data });
+        return;
       }
       const data = parseDxfClientSide(bytes, filename, format);
       self.postMessage({ id, ok: true, data });

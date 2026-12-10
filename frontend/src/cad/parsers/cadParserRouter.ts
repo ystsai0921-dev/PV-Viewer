@@ -47,9 +47,26 @@ async function parseAutoCadViaWorker(
       ? parseDwgClientSide(buffer, filename, format, '/wasm')
       : parseDxfClientSide(buffer, filename, format);
   }
+  const isLargeFile = buffer.byteLength > 5 * 1024 * 1024;
   const id = ++dwgReqId;
   return new Promise<CadModelData>((resolve, reject) => {
-    dwgPending.set(id, { resolve, reject });
+    dwgPending.set(id, {
+      resolve: (data) => {
+        if (isLargeFile && dwgPending.size === 0 && dwgWorker) {
+          // Reclaim multi-hundred-MB WASM linear memory before Three.js builds WebGL buffers
+          dwgWorker.terminate();
+          dwgWorker = null;
+        }
+        resolve(data);
+      },
+      reject: (err) => {
+        if (isLargeFile && dwgPending.size === 0 && dwgWorker) {
+          dwgWorker.terminate();
+          dwgWorker = null;
+        }
+        reject(err);
+      }
+    });
     worker.postMessage(
       { id, kind, buffer, filename, format, wasmBasePath: '/wasm' },
       [buffer]

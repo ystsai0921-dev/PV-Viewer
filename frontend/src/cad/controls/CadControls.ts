@@ -488,6 +488,32 @@ export class CadControls {
     this.camera.position.copy(this.target).add(offset);
     this.camera.lookAt(this.target);
 
+    // Dynamically adapt camera near/far planes to scene distance so huge CAD drawings
+    // (millions of mm/units wide) are never clipped by a fixed far plane
+    const r = Math.max(this.spherical.radius, 1);
+    if ((this.camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
+      const persp = this.camera as THREE.PerspectiveCamera;
+      const desiredFar = Math.max(1_000_000, r * 12);
+      const desiredNear = Math.max(0.1, r * 0.0001);
+      if (
+        persp.far < r * 4 ||
+        Math.abs(persp.far - desiredFar) > desiredFar * 0.4 ||
+        Math.abs(persp.near - desiredNear) > desiredNear * 0.4
+      ) {
+        persp.near = desiredNear;
+        persp.far = desiredFar;
+        persp.updateProjectionMatrix();
+      }
+    } else if ((this.camera as THREE.OrthographicCamera).isOrthographicCamera) {
+      const ortho = this.camera as THREE.OrthographicCamera;
+      const desiredFar = Math.max(1_000_000, r * 12);
+      if (ortho.far < r * 4 || Math.abs(ortho.far - desiredFar) > desiredFar * 0.4) {
+        ortho.near = -desiredFar;
+        ortho.far = desiredFar;
+        ortho.updateProjectionMatrix();
+      }
+    }
+
     if (this.onCameraChange) {
       this.onCameraChange();
     }

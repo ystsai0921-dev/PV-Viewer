@@ -2216,9 +2216,18 @@ export class CadSceneManager {
     if (box.isEmpty()) {
       box.set(new THREE.Vector3(-50, -50, -10), new THREE.Vector3(50, 50, 10));
     }
+    const size = box.getSize(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z, 10);
+    const adaptiveFar = Math.max(1_000_000, maxDim * 25);
+    this.camera.near = Math.max(0.1, maxDim * 0.0001);
+    this.camera.far = adaptiveFar;
+    this.camera.updateProjectionMatrix();
+    this.orthoCamera.near = -adaptiveFar;
+    this.orthoCamera.far = adaptiveFar;
+    this.orthoCamera.updateProjectionMatrix();
+
     let targetView = view;
     if (!targetView) {
-      const size = box.getSize(new THREE.Vector3());
       const is2D = size.z < 1e-2 || size.z / Math.max(size.x, size.y, 1) < 0.01;
       targetView = is2D && (this.currentModelData?.format === 'dwg' || this.currentModelData?.category === 'autocad')
         ? 'front'

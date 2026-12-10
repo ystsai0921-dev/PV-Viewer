@@ -100,6 +100,75 @@ export function convertDwgDatabaseToCadModel(
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
   let entityCounter = 0;
 
+  // Pre-estimate expanded leaf entity count in O(unique blocks) to guard against
+  // mega architectural/MEP DWGs with deeply nested INSERT explosions (e.g. >20M leaf entities)
+  const MEGA_THRESHOLD = 160_000;
+  const MAX_TOTAL_ENTITIES = 180_000;
+  const MAX_TEXTS = 18_000;
+  const MAX_HATCHES = 4_000;
+  const blockLeafMemo = new Map<string, number>();
+
+  const estimateBlockLeafCount = (name: string, depth: number, visiting: Set<string>): number => {
+    if (!name || depth > 8 || visiting.has(name)) return 0;
+    const key = `${name}#${depth}`;
+    const cached = blockLeafMemo.get(key);
+    if (cached !== undefined) return cached;
+    const blk = blocksByName.get(name);
+    if (!blk || !blk.entities.length) {
+      blockLeafMemo.set(key, 0);
+      return 0;
+    }
+    visiting.add(name);
+    let total = 0;
+    for (const e of blk.entities) {
+      if (!e || e.isVisible === false || e.isInPaperSpace) continue;
+      if (e.type === 'INSERT') {
+        const ins = e as any;
+        const mult = Math.max(1, ins.columnCount || 1) * Math.max(1, ins.rowCount || 1);
+        total += mult * estimateBlockLeafCount(ins.name || '', depth + 1, visiting);
+      } else {
+        total += 1;
+      }
+      if (total > 50_000_000) break;
+    }
+    visiting.delete(name);
+    blockLeafMemo.set(key, total);
+    return total;
+  };
+
+  let estimatedTotal = 0;
+  const visitStack = new Set<string>();
+  for (const ent of db.entities || []) {
+    if (!ent || ent.isVisible === false || ent.isInPaperSpace) continue;
+    if (ent.type === 'INSERT') {
+      const ins = ent as any;
+      const mult = Math.max(1, ins.columnCount || 1) * Math.max(1, ins.rowCount || 1);
+      estimatedTotal += mult * estimateBlockLeafCount(ins.name || '', 1, visitStack);
+    } else {
+      estimatedTotal += 1;
+    }
+    if (estimatedTotal > 50_000_000) break;
+  }
+
+  const isMegaFile = estimatedTotal > MEGA_THRESHOLD;
+  const maxDepth = isMegaFile ? 6 : 12;
+  // Deterministic stride for nested entities (depth >= 1) in mega-files so every
+  // region and repeated XREF/block stays evenly represented without OOM
+  const nestedStride = isMegaFile
+    ? Math.max(1, Math.ceil(estimatedTotal / (MAX_TOTAL_ENTITIES * 0.85)))
+    : 1;
+  const nestedTextStride = isMegaFile ? Math.max(1, Math.floor(nestedStride / 4)) : 1;
+  let nestedLeafVisits = 0;
+  let nestedTextVisits = 0;
+  const totalEmitted = () =>
+    linesOut.length +
+    circlesOut.length +
+    arcsOut.length +
+    polylinesOut.length +
+    facesOut.length +
+    textsOut.length +
+    hatchesOut.length;
+
   const upd = (x: number, y: number, z: number) => {
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
     if (x < minX) minX = x;
@@ -222,7 +291,7 @@ export function convertDwgDatabaseToCadModel(
     parentLinetype: string | null,
     depth: number
   ) => {
-    if (!ent || depth > 12) return;
+    if (!ent || depth > maxDepth) return;
     if (ent.isVisible === false) return;
     if (ent.isInPaperSpace) return;
 
@@ -237,6 +306,25 @@ export function convertDwgDatabaseToCadModel(
         is_locked: false,
         linetype: 'Continuous'
       };
+    }
+
+    if (isMegaFile) {
+      const isContainer = etype === 'INSERT' || etype === 'DIMENSION' || etype === 'ACAD_TABLE';
+      if (!isContainer) {
+        if (totalEmitted() >= MAX_TOTAL_ENTITIES) return;
+        if (depth >= 1 && !layers[effLayer].is_on) return;
+        if (etype === 'HATCH' && (depth >= 2 || hatchesOut.length >= MAX_HATCHES)) return;
+        if (etype === 'TEXT' || etype === 'MTEXT' || etype === 'ATTRIB') {
+          if (textsOut.length >= MAX_TEXTS) return;
+          if (depth >= 1 && nestedTextStride > 1 && nestedTextVisits++ % nestedTextStride !== 0) {
+            return;
+          }
+        } else if (depth >= 1 && nestedStride > 1 && nestedLeafVisits++ % nestedStride !== 0) {
+          return;
+        }
+      } else if (totalEmitted() >= MAX_TOTAL_ENTITIES) {
+        return;
+      }
     }
     const { color, isByLayer } = resolveColor(ent, parentColor, parentIsByLayer, effLayer);
     const effLinetype = resolveLinetype(ent, parentLinetype);
@@ -820,8 +908,24 @@ export function convertDwgDatabaseToCadModel(
     }
   };
 
-  for (const ent of db.entities || []) {
-    emitEntity(ent, null, null, null, true, null, 0);
+  // In mega-files, emit all top-level non-INSERT entities first (depth 0) so the main
+  // layout annotations, dimensions, and title block are never starved by heavy XREF blocks.
+  if (isMegaFile) {
+    for (const ent of db.entities || []) {
+      if (ent && ent.type !== 'INSERT') {
+        emitEntity(ent, null, null, null, true, null, 0);
+      }
+    }
+    for (const ent of db.entities || []) {
+      if (ent && ent.type === 'INSERT') {
+        if (totalEmitted() >= MAX_TOTAL_ENTITIES) break;
+        emitEntity(ent, null, null, null, true, null, 0);
+      }
+    }
+  } else {
+    for (const ent of db.entities || []) {
+      emitEntity(ent, null, null, null, true, null, 0);
+    }
   }
 
   if (!Number.isFinite(minX)) {
@@ -902,10 +1006,12 @@ export async function parseDwgClientSide(
   if (!dwgPtr) {
     throw new Error('LibreDWG WASM 無法解析此 DWG 檔案（檔案可能損毀或不支援該版本）。');
   }
+  let db: DwgDatabase;
   try {
-    const db = libredwg.convert(dwgPtr);
-    return convertDwgDatabaseToCadModel(db, filename, format);
+    db = libredwg.convert(dwgPtr);
   } finally {
+    // Release WASM DWG struct memory BEFORE building CadModelData to halve peak RAM
     libredwg.dwg_free(dwgPtr);
   }
+  return convertDwgDatabaseToCadModel(db, filename, format);
 }

@@ -407,7 +407,7 @@ export const PdfPageEditorModal: React.FC<PdfPageEditorModalProps> = ({
       next.texts.push({
         id: newId,
         ...box,
-        text: '請在此輸入....',
+        text: '請在上方欄位內輸入....',
         fontSizePt: textFontSize,
         color: textColor,
         bgColor: '#ffffff',
@@ -765,6 +765,7 @@ export const PdfPageEditorModal: React.FC<PdfPageEditorModalProps> = ({
                 value={selectedTextObj.text}
                 onFocus={() => {
                   if (
+                    selectedTextObj.text === '請在上方欄位內輸入....' ||
                     selectedTextObj.text === '請在此輸入....' ||
                     selectedTextObj.text === '輸入修改文字'
                   ) {
