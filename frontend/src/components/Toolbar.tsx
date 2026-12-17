@@ -381,7 +381,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       render: () => (
         <button
           className="btn-toolbar"
-          title="PDF 視覺化頁面提取、排序、旋轉與多檔無損合併工作台"
+          title="PDF 視覺化頁面提取、排序、旋轉、多檔合併與壓縮工作台"
           onClick={onOpenPdfWorkbench}
         >
           <FileStack className="w-4 h-4" />

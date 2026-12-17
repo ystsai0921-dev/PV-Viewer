@@ -514,7 +514,7 @@ export const Viewport: React.FC<ViewportProps> = ({
           </button>
         )}
         <div className="text-[11px] text-[var(--text-secondary)] bg-[var(--surface-recessed)] px-2 py-1 rounded border border-[var(--border-main)] backdrop-blur-sm select-none pointer-events-none shrink-0">
-          v1.7
+          v1.8
         </div>
       </div>
     </div>

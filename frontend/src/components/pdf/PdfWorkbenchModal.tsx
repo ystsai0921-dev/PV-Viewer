@@ -8,7 +8,9 @@ import {
   Download,
   FilePlus2,
   FileStack,
+  Gauge,
   Loader2,
+  Minimize2,
   RotateCw,
   Scissors,
   Square,
@@ -18,8 +20,11 @@ import {
   X
 } from 'lucide-react';
 import {
+  PDF_COMPRESSION_PRESETS,
   PDF_SOURCE_BADGE_COLORS,
   formatFileSize,
+  type PdfCompressionConfig,
+  type PdfCompressionPreset,
   type PdfFileGroup,
   type PdfPageEdits,
   type PdfPageItem,
@@ -28,6 +33,7 @@ import {
 } from '../../pdf/pdfTypes';
 import {
   composePdf,
+  compressPdfBytes,
   inspectPdfBytes,
   parsePageRanges,
   promptPdfSaveTarget,
@@ -79,6 +85,26 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({
     angle: 35,
     layout: 'center'
   });
+  const [isCompressionOpen, setIsCompressionOpen] = useState(false);
+  const [compression, setCompression] = useState<PdfCompressionConfig>({
+    enabled: false,
+    preset: 'smart',
+    dpi: PDF_COMPRESSION_PRESETS.smart.dpi,
+    quality: PDF_COMPRESSION_PRESETS.smart.quality,
+    grayscale: false
+  });
+  const [compressionProgress, setCompressionProgress] = useState<{
+    current: number;
+    total: number;
+  } | null>(null);
+  const [isEstimatingCompression, setIsEstimatingCompression] = useState(false);
+  const [compressionEstimate, setCompressionEstimate] = useState<{
+    signature: string;
+    originalBytes: number;
+    compressedBytes: number;
+    keptOriginal: boolean;
+    pageCount: number;
+  } | null>(null);
 
   const lastClickedIndexRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -155,6 +181,84 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({
     }
     return null;
   }, [editingPageId, fileGroups]);
+
+  const compressionEstimateSignature = useMemo(
+    () =>
+      JSON.stringify({
+        compression,
+        watermark,
+        pages: allPages.map((p) => [p.id, p.rotation, p.selected, p.edits ? 1 : 0])
+      }),
+    [compression, watermark, allPages]
+  );
+
+  const activeCompressionEstimate =
+    compressionEstimate && compressionEstimate.signature === compressionEstimateSignature
+      ? compressionEstimate
+      : null;
+
+  const handleSelectCompressionPreset = (preset: PdfCompressionPreset) => {
+    if (preset === 'custom') {
+      setCompression((prev) => ({ ...prev, enabled: true, preset: 'custom' }));
+      return;
+    }
+    const spec = PDF_COMPRESSION_PRESETS[preset];
+    setCompression((prev) => ({
+      ...prev,
+      enabled: true,
+      preset,
+      dpi: spec.dpi,
+      quality: spec.quality
+    }));
+  };
+
+  const handleEstimateCompression = async () => {
+    const targetPages = selectedPageCount > 0 ? allPages.filter((p) => p.selected) : allPages;
+    if (targetPages.length === 0) return;
+
+    const activeConfig: PdfCompressionConfig = { ...compression, enabled: true };
+    if (!compression.enabled) {
+      setCompression(activeConfig);
+    }
+
+    setIsEstimatingCompression(true);
+    setCompressionProgress(null);
+    setStatusMessage(null);
+    try {
+      const composedBytes = await composePdf(sourceMap, targetPages, { watermark });
+      const isFullUnfilteredExport =
+        targetPages.length === allPages.length &&
+        fileGroups.every((g) => g.pages.length === g.source.pageCount);
+      const baselineBytes = isFullUnfilteredExport
+        ? fileGroups.reduce((acc, g) => acc + g.source.size, 0)
+        : composedBytes.byteLength;
+
+      const result = await compressPdfBytes(composedBytes, activeConfig, {
+        baselineBytes,
+        onProgress: (current, total) => setCompressionProgress({ current, total })
+      });
+
+      const nextSignature = JSON.stringify({
+        compression: activeConfig,
+        watermark,
+        pages: allPages.map((p) => [p.id, p.rotation, p.selected, p.edits ? 1 : 0])
+      });
+
+      setCompressionEstimate({
+        signature: nextSignature,
+        originalBytes: result.originalBytes,
+        compressedBytes: result.compressedBytes,
+        keptOriginal: result.keptOriginal,
+        pageCount: targetPages.length
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatusMessage({ type: 'error', text: `預估壓縮大小失敗：${msg}` });
+    } finally {
+      setIsEstimatingCompression(false);
+      setCompressionProgress(null);
+    }
+  };
 
   const handleSavePageEdits = (pageId: string, edits: PdfPageEdits) => {
     setFileGroups((prev) =>
@@ -673,26 +777,61 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({
         : outputFilename;
 
     setIsExporting(true);
+    setCompressionProgress(null);
     setStatusMessage(null);
     try {
-      const bytes = await composePdf(sourceMap, targetPages, {
-        title: chosenName.replace(/\.pdf$/i, ''),
+      const title = chosenName.replace(/\.pdf$/i, '');
+      const composedBytes = await composePdf(sourceMap, targetPages, {
+        title,
         watermark
       });
+
+      let finalBytes = composedBytes;
+      let compressionSummary = '';
+
+      if (compression.enabled) {
+        const isFullUnfilteredExport =
+          targetPages.length === allPages.length &&
+          fileGroups.every((g) => g.pages.length === g.source.pageCount);
+        const baselineBytes = isFullUnfilteredExport
+          ? fileGroups.reduce((acc, g) => acc + g.source.size, 0)
+          : composedBytes.byteLength;
+
+        const compressed = await compressPdfBytes(composedBytes, compression, {
+          title,
+          baselineBytes,
+          onProgress: (current, total) => setCompressionProgress({ current, total })
+        });
+        finalBytes = compressed.bytes;
+
+        if (!compressed.keptOriginal && compressed.compressedBytes < compressed.originalBytes) {
+          const savedPct = (
+            ((compressed.originalBytes - compressed.compressedBytes) / compressed.originalBytes) *
+            100
+          ).toFixed(1);
+          compressionSummary = `｜原始 ${formatFileSize(compressed.originalBytes)} → ${formatFileSize(compressed.compressedBytes)}（減少 ${savedPct}%）`;
+        } else {
+          compressionSummary = `｜${formatFileSize(finalBytes.byteLength)}（原檔已足夠精簡，保留原大小）`;
+        }
+      }
+
       if (saveTarget.mode === 'picker') {
-        await savePdfToHandle(saveTarget.handle, bytes);
+        await savePdfToHandle(saveTarget.handle, finalBytes);
       } else {
-        triggerPdfDownload(bytes, outputFilename);
+        triggerPdfDownload(finalBytes, outputFilename);
       }
       setStatusMessage({
         type: 'info',
-        text: `已成功${mode === 'selected' ? '提取' : '合併'}並匯出 ${targetPages.length} 頁（${chosenName}・${formatFileSize(bytes.byteLength)}）。`
+        text: compression.enabled
+          ? `已成功${mode === 'selected' ? '提取並壓縮' : '壓縮並匯出'} ${targetPages.length} 頁（${chosenName}${compressionSummary}）。`
+          : `已成功${mode === 'selected' ? '提取' : '合併'}並匯出 ${targetPages.length} 頁（${chosenName}・${formatFileSize(finalBytes.byteLength)}）。`
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setStatusMessage({ type: 'error', text: `匯出失敗：${msg}` });
     } finally {
       setIsExporting(false);
+      setCompressionProgress(null);
     }
   };
 
@@ -747,9 +886,9 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({
           <div className="flex items-center gap-2.5">
             <FileStack className="w-5 h-5 text-[var(--accent)] shrink-0" />
             <div>
-              <div className="pdf-wb-title text-[var(--text-primary)]">PDF 提取與合併工作台</div>
+              <div className="pdf-wb-title text-[var(--text-primary)]">PDF 提取、合併與壓縮工作台</div>
               <div className="pdf-wb-caption text-[var(--text-secondary)]">
-                純本機無損處理（不經過伺服器上傳）｜已載入 {fileGroups.length} 份檔案・共 {totalPageCount} 頁・已選取 {selectedPageCount} 頁
+                純本機處理（不經過伺服器上傳）｜已載入 {fileGroups.length} 份檔案・共 {totalPageCount} 頁・已選取 {selectedPageCount} 頁
               </div>
             </div>
           </div>
@@ -830,16 +969,23 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({
                     <span>套用選取</span>
                   </button>
                 </form>
+                <button
+                  type="button"
+                  onClick={() => setIsCompressionOpen((prev) => !prev)}
+                  className={`pdf-wb-btn ${compression.enabled ? 'active' : ''}`}
+                  title="開啟 PDF 壓縮工具（無損最佳化／文字無損僅壓圖片／整頁壓縮／自訂）"
+                >
+                  <Minimize2 className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <span>{compression.enabled ? 'PDF 壓縮：已啟用' : 'PDF 壓縮'}</span>
+                </button>
               </div>
             ) : (
-              /* File List Left Controls: Filename Sort */
-              <div className="flex items-center gap-2">
+              /* File List Left Controls: Filename Sort, Watermark, Compression */
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleSortByFilename}
-                  className={`pdf-wb-btn ${
-                    filenameSortOrder !== null ? 'border-[var(--accent)] text-[var(--accent)]' : ''
-                  }`}
+                  className={`pdf-wb-btn ${filenameSortOrder !== null ? 'active' : ''}`}
                   title={
                     filenameSortOrder === 'asc'
                       ? '目前為依檔名順排（A→Z / 1→9），點擊切換反排'
@@ -860,17 +1006,20 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsWatermarkOpen((prev) => !prev)}
-                  className={`pdf-wb-btn ${
-                    watermark.enabled
-                      ? 'border-[var(--accent)] text-[var(--accent)]'
-                      : isWatermarkOpen
-                        ? 'bg-[var(--btn-hover-bg)]'
-                        : ''
-                  }`}
+                  className={`pdf-wb-btn ${watermark.enabled ? 'active' : ''}`}
                   title="設定全體頁面文字浮水印（支援繁體中文）"
                 >
                   <Stamp className="w-3.5 h-3.5 text-[var(--accent)]" />
                   <span>{watermark.enabled ? '浮水印：已啟用' : '浮水印'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsCompressionOpen((prev) => !prev)}
+                  className={`pdf-wb-btn ${compression.enabled ? 'active' : ''}`}
+                  title="開啟 PDF 壓縮工具（無損最佳化／文字無損僅壓圖片／整頁壓縮／自訂）"
+                >
+                  <Minimize2 className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <span>{compression.enabled ? 'PDF 壓縮：已啟用' : 'PDF 壓縮'}</span>
                 </button>
               </div>
             )}
@@ -1019,6 +1168,165 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({
           </div>
         )}
 
+        {/* PDF Compression Settings Bar */}
+        {fileGroups.length > 0 && isCompressionOpen && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-2.5 border-b border-[var(--border-main)] bg-[var(--surface-recessed)] shrink-0">
+            <label className="flex items-center gap-1.5 pdf-wb-caption text-[var(--text-primary)] cursor-pointer font-semibold">
+              <input
+                type="checkbox"
+                checked={compression.enabled}
+                onChange={(e) =>
+                  setCompression((prev) => ({ ...prev, enabled: e.target.checked }))
+                }
+                className="accent-[var(--accent)]"
+              />
+              <span>啟用 PDF 壓縮</span>
+            </label>
+
+            <div className="flex flex-wrap items-center gap-1">
+              {(
+                [
+                  ['lossless', PDF_COMPRESSION_PRESETS.lossless.label],
+                  ['smart', PDF_COMPRESSION_PRESETS.smart.label],
+                  ['standard', PDF_COMPRESSION_PRESETS.standard.label],
+                  ['strong', PDF_COMPRESSION_PRESETS.strong.label],
+                  ['custom', '自訂']
+                ] as Array<[PdfCompressionPreset, string]>
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => handleSelectCompressionPreset(key)}
+                  className={`pdf-wb-btn !py-1 !px-2.5 ${
+                    compression.enabled && compression.preset === key ? 'active' : ''
+                  }`}
+                  title={
+                    key === 'custom'
+                      ? '自訂輸出解析度（DPI）與 JPEG 品質'
+                      : PDF_COMPRESSION_PRESETS[key].description
+                  }
+                >
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+
+            {compression.preset === 'custom' && (
+              <>
+                <label className="flex items-center gap-1.5 pdf-wb-caption text-[var(--text-secondary)]">
+                  <span>解析度 {compression.dpi} DPI</span>
+                  <input
+                    type="range"
+                    min={72}
+                    max={300}
+                    step={6}
+                    value={compression.dpi}
+                    onChange={(e) =>
+                      setCompression((prev) => ({
+                        ...prev,
+                        enabled: true,
+                        dpi: Number(e.target.value)
+                      }))
+                    }
+                    className="w-24 accent-[var(--accent)] cursor-pointer"
+                  />
+                </label>
+
+                <label className="flex items-center gap-1.5 pdf-wb-caption text-[var(--text-secondary)]">
+                  <span>品質 {Math.round(compression.quality * 100)}%</span>
+                  <input
+                    type="range"
+                    min={0.3}
+                    max={0.95}
+                    step={0.05}
+                    value={compression.quality}
+                    onChange={(e) =>
+                      setCompression((prev) => ({
+                        ...prev,
+                        enabled: true,
+                        quality: Number(e.target.value)
+                      }))
+                    }
+                    className="w-20 accent-[var(--accent)] cursor-pointer"
+                  />
+                </label>
+              </>
+            )}
+
+            {compression.preset !== 'lossless' && (
+              <label className="flex items-center gap-1.5 pdf-wb-caption text-[var(--text-secondary)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={compression.grayscale}
+                  onChange={(e) =>
+                    setCompression((prev) => ({
+                      ...prev,
+                      enabled: true,
+                      grayscale: e.target.checked
+                    }))
+                  }
+                  className="accent-[var(--accent)]"
+                />
+                <span>
+                  {compression.preset === 'smart'
+                    ? '圖片轉灰階（保留文字色彩）'
+                    : '轉灰階（黑白圖面更省空間）'}
+                </span>
+              </label>
+            )}
+
+            <button
+              type="button"
+              disabled={isEstimatingCompression || isExporting || totalPageCount === 0}
+              onClick={() => void handleEstimateCompression()}
+              className="pdf-wb-btn"
+              title="於本機試算壓縮後的實際檔案大小（不寫入磁碟）"
+            >
+              {isEstimatingCompression ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
+              ) : (
+                <Gauge className="w-3.5 h-3.5 text-[var(--accent)]" />
+              )}
+              <span>
+                {isEstimatingCompression && compressionProgress
+                  ? `計算中 ${compressionProgress.current}/${compressionProgress.total}`
+                  : '預估壓縮大小'}
+              </span>
+            </button>
+
+            {activeCompressionEstimate ? (
+              <span className="pdf-wb-caption text-[var(--accent)]">
+                {!activeCompressionEstimate.keptOriginal &&
+                activeCompressionEstimate.compressedBytes < activeCompressionEstimate.originalBytes ? (
+                  <>
+                    預估（{activeCompressionEstimate.pageCount} 頁）：
+                    {formatFileSize(activeCompressionEstimate.originalBytes)} →{' '}
+                    {formatFileSize(activeCompressionEstimate.compressedBytes)}（減少{' '}
+                    {(
+                      ((activeCompressionEstimate.originalBytes -
+                        activeCompressionEstimate.compressedBytes) /
+                        activeCompressionEstimate.originalBytes) *
+                      100
+                    ).toFixed(1)}
+                    %）
+                  </>
+                ) : (
+                  <>
+                    預估（{activeCompressionEstimate.pageCount} 頁）：
+                    {formatFileSize(activeCompressionEstimate.originalBytes)} 已足夠精簡（保留原大小）
+                  </>
+                )}
+              </span>
+            ) : (
+              <span className="pdf-wb-caption text-[var(--text-secondary)] opacity-85">
+                {compression.preset === 'custom'
+                  ? `目前：${compression.dpi} DPI・JPEG 品質 ${Math.round(compression.quality * 100)}%`
+                  : PDF_COMPRESSION_PRESETS[compression.preset].description}
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Main Workspace: Empty State, File Grid (1 file = 1 card), or Inspected Single-File Page Grid */}
         <div className="flex-1 overflow-y-auto p-5 bg-[var(--app-bg)]">
           {fileGroups.length === 0 ? (
@@ -1034,7 +1342,7 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({
                 每份 PDF 檔案以單一卡片呈現（多頁檔案可於卡片內直接翻頁預覽，或點「展開選頁」進行單頁提取、旋轉與排序）；直接拖曳卡片即可調整合併順序。
               </div>
               <div className="pdf-wb-caption text-[var(--text-secondary)] opacity-80">
-                完全於瀏覽器端無損重組向量頁面，檔案不會上傳至任何伺服器。
+                完全於瀏覽器端處理（支援無損合併、單頁編輯與 PDF 壓縮），檔案不會上傳至任何伺服器。
               </div>
             </div>
           ) : inspectedGroup ? (
@@ -1147,33 +1455,49 @@ export const PdfWorkbenchModal: React.FC<PdfWorkbenchModalProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              disabled={isExporting || selectedPageCount === 0}
+              disabled={isExporting || isEstimatingCompression || selectedPageCount === 0}
               onClick={() => void handleExport('selected')}
               className="pdf-wb-btn"
-              title="僅提取目前已勾選的頁面並輸出為新 PDF"
+              title={
+                compression.enabled
+                  ? '提取目前已勾選的頁面並套用壓縮後輸出為新 PDF'
+                  : '僅提取目前已勾選的頁面並輸出為新 PDF'
+              }
             >
               {isExporting ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <Scissors className="w-3.5 h-3.5 text-[var(--accent)]" />
               )}
-              <span>提取已選取 ({selectedPageCount} 頁)</span>
+              <span>
+                {compression.enabled ? '提取並壓縮' : '提取已選取'} ({selectedPageCount} 頁)
+              </span>
             </button>
 
             <button
               type="button"
-              disabled={isExporting || totalPageCount === 0}
+              disabled={isExporting || isEstimatingCompression || totalPageCount === 0}
               onClick={() => void handleExport('all')}
               className="pdf-wb-btn pdf-wb-btn-primary"
-              title="依目前檔案與頁面順序無損合併全部為單一 PDF"
+              title={
+                compression.enabled
+                  ? '依目前順序合併並套用壓縮後匯出為單一 PDF'
+                  : '依目前檔案與頁面順序無損合併全部為單一 PDF'
+              }
             >
               {isExporting ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : compression.enabled ? (
+                <Minimize2 className="w-3.5 h-3.5" />
               ) : (
                 <Download className="w-3.5 h-3.5" />
               )}
               <span>
-                合併匯出全部 ({fileGroups.length} 檔・{totalPageCount} 頁)
+                {isExporting && compressionProgress
+                  ? `壓縮中 ${compressionProgress.current}/${compressionProgress.total}...`
+                  : compression.enabled
+                    ? `壓縮匯出全部 (${fileGroups.length} 檔・${totalPageCount} 頁)`
+                    : `合併匯出全部 (${fileGroups.length} 檔・${totalPageCount} 頁)`}
               </span>
             </button>
           </div>

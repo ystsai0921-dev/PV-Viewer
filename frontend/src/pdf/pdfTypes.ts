@@ -78,6 +78,49 @@ export interface PdfWatermarkConfig {
   layout: 'center' | 'tile';
 }
 
+export type PdfCompressionPreset = 'lossless' | 'smart' | 'standard' | 'strong' | 'custom';
+
+export interface PdfCompressionConfig {
+  enabled: boolean;
+  preset: PdfCompressionPreset;
+  /** Target rendering DPI for raster compression (72..300) */
+  dpi: number;
+  /** JPEG quality (0.3..0.95) */
+  quality: number;
+  /** Convert pages or embedded images to grayscale to further reduce size */
+  grayscale: boolean;
+}
+
+export const PDF_COMPRESSION_PRESETS: Record<
+  Exclude<PdfCompressionPreset, 'custom'>,
+  { label: string; description: string; dpi: number; quality: number }
+> = {
+  lossless: {
+    label: '無損最佳化',
+    description: '保留向量與可選取文字，清除冗餘物件與壓縮串流',
+    dpi: 150,
+    quality: 0.85
+  },
+  smart: {
+    label: '文字無損（僅壓圖片）',
+    description: '保留向量文字、線條與可選取性，僅針對內嵌圖片與大容量物件壓縮',
+    dpi: 150,
+    quality: 0.72
+  },
+  standard: {
+    label: '標準（整頁壓縮）',
+    description: '整頁點陣化 150 DPI・品質 70%，畫質與檔案大小最佳平衡',
+    dpi: 150,
+    quality: 0.7
+  },
+  strong: {
+    label: '強力（極小檔）',
+    description: '整頁點陣化 110 DPI・品質 52%，適合大幅縮減掃描檔體積',
+    dpi: 110,
+    quality: 0.52
+  }
+};
+
 export interface PdfPageItem {
   id: string;
   sourceId: string;

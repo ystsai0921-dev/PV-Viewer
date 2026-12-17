@@ -450,6 +450,13 @@ h1, h2, h3, .ui-title,
   border-color: var(--border-hover);
 }
 
+.pdf-wb-btn.active {
+  background: var(--btn-hover-bg);
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
 .pdf-wb-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
