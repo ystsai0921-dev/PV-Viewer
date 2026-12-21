@@ -95,7 +95,7 @@ export class CadSceneManager {
   private callbacks: SceneManagerCallbacks;
   public currentModelData: CadModelData | null = null;
   public initialView: 'front' | 'iso' = 'iso';
-  public currentTheme: 'dark' | 'light' | 'christmas' = 'dark';
+  public currentTheme: 'dark' | 'light' | 'christmas' | 'christmas-light' | 'cny' | 'cny-light' | 'mothersday' | 'mothersday-light' | 'fathersday' | 'fathersday-light' | 'national' | 'national-light' = 'dark';
 
   private resizeObserver: ResizeObserver | null = null;
 
@@ -1337,8 +1337,8 @@ export class CadSceneManager {
     this.helpersGroup.visible = false;
     this.initialView = !is3DModel && (data.format === 'dwg' || data.category === 'autocad') ? 'front' : 'iso';
     this.fitToModel(this.initialView);
-    if (this.currentTheme === 'light') {
-      this.setTheme('light');
+    if (this.currentTheme === 'light' || this.currentTheme === 'christmas-light' || this.currentTheme === 'cny-light' || this.currentTheme === 'mothersday-light' || this.currentTheme === 'fathersday-light' || this.currentTheme === 'national-light') {
+      this.setTheme(this.currentTheme);
     }
     this.needsRender = true;
   }
@@ -1787,7 +1787,7 @@ export class CadSceneManager {
     }
 
     const zBase = Math.min(box.min.z, 0) - 0.05;
-    const isLight = this.currentTheme === 'light';
+    const isLight = this.currentTheme === 'light' || this.currentTheme === 'christmas-light' || this.currentTheme === 'cny-light' || this.currentTheme === 'mothersday-light' || this.currentTheme === 'fathersday-light' || this.currentTheme === 'national-light';
 
     // 1. Expansive Global Background Grid (wide boundary coverage)
     this.globalGridHelper = new THREE.GridHelper(
@@ -1844,7 +1844,7 @@ export class CadSceneManager {
     }
 
     if (colorMode !== 'color') {
-      const isWhiteBg = forceWhitePaper || prevTheme === 'light';
+      const isWhiteBg = forceWhitePaper || prevTheme === 'light' || prevTheme === 'christmas-light' || prevTheme === 'cny-light' || prevTheme === 'mothersday-light' || prevTheme === 'fathersday-light' || prevTheme === 'national-light';
       this.modelGroup.traverse((obj) => {
         if (obj.userData?.isBatchedLines || obj.userData?.isBatchedFaces || obj.userData?.isBatchedText) {
           const geom = (obj as THREE.LineSegments | THREE.Mesh).geometry;
@@ -1960,11 +1960,30 @@ export class CadSceneManager {
     return dataUrl;
   }
 
-  public setTheme(theme: 'dark' | 'light' | 'christmas') {
+  public setTheme(theme: 'dark' | 'light' | 'christmas' | 'christmas-light' | 'cny' | 'cny-light' | 'mothersday' | 'mothersday-light' | 'fathersday' | 'fathersday-light' | 'national' | 'national-light') {
     this.currentTheme = theme;
-    const isLight = theme === 'light';
-    const bgHex = theme === 'christmas' ? 0xa63437 : isLight ? 0xf2eeee : 0x1f1515;
-    this.scene.background = new THREE.Color(bgHex);
+    const isLight = theme === 'light' || theme === 'christmas-light' || theme === 'cny-light' || theme === 'mothersday-light' || theme === 'fathersday-light' || theme === 'national-light';
+    if (theme === 'christmas-light' || theme === 'cny-light' || theme === 'mothersday-light' || theme === 'fathersday-light' || theme === 'national-light') {
+      this.scene.background = null;
+      this.renderer.setClearColor(0x000000, 0);
+    } else {
+      const bgHex =
+        theme === 'christmas'
+          ? 0xa63437
+          : theme === 'cny'
+            ? 0xd32f2f
+            : theme === 'mothersday'
+              ? 0xb56576
+              : theme === 'fathersday'
+                ? 0x1b365d
+                : theme === 'national'
+                  ? 0x002884
+                  : isLight
+                    ? 0xf2eeee
+                    : 0x1f1515;
+      this.renderer.setClearColor(bgHex, 1);
+      this.scene.background = new THREE.Color(bgHex);
+    }
 
     // Refresh grid colors using cached bounding box (O(1))
     const box = this.cachedModelBox ? this.cachedModelBox.clone() : new THREE.Box3().setFromObject(this.modelGroup);
@@ -2045,7 +2064,7 @@ export class CadSceneManager {
 
   private getDisplayRGB(hexColor: string): { target: THREE.Color; dispR: number; dispG: number; dispB: number } {
     const target = new THREE.Color(hexColor || '#ffffff');
-    const isLight = this.currentTheme === 'light';
+    const isLight = this.currentTheme === 'light' || this.currentTheme === 'christmas-light' || this.currentTheme === 'cny-light' || this.currentTheme === 'mothersday-light' || this.currentTheme === 'fathersday-light' || this.currentTheme === 'national-light';
     const isNearWhite = target.r > 0.9 && target.g > 0.9 && target.b > 0.9;
     return {
       target,

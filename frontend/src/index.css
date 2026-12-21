@@ -47,6 +47,14 @@
   --accent-solid: #1E3F32;
 }
 
+.theme-christmas.theme-christmas-light {
+  --app-bg: rgba(166, 52, 55, 0.25);
+}
+
+.cad-app-container.theme-christmas.theme-christmas-light {
+  background: #ffffff;
+}
+
 .theme-christmas .cad-sidebar {
   background: #EFE9DC;
   --text-primary: #FAF8F5;
@@ -81,6 +89,301 @@
   background: #A63437;
   color: #FAF8F5 !important;
   border-color: #C75255;
+}
+
+/* 農曆新年配色 (主視窗: 慶典大紅 #D32F2F / 左邊欄: 溫潤宣白 #F8F3E6 / 導覽列: 水墨玄黑 #1C1C1C / 點綴: 祥瑞富貴金 #D4AF37) */
+.theme-cny {
+  --app-bg: #D32F2F;
+  --toolbar-bg: #1C1C1C;
+  --sidebar-bg: #F8F3E6;
+  --card-bg: #1C1C1C;
+  --surface-recessed: rgba(28, 28, 28, 0.94);
+  --border-main: rgba(212, 175, 55, 0.42);
+  --border-hover: #D4AF37;
+  --text-primary: #F8F3E6;
+  --text-secondary: #D4AF37;
+  --btn-hover-bg: #2E2E2E;
+  --accent: #D4AF37;
+  --accent-solid: #1C1C1C;
+}
+
+.theme-cny.theme-cny-light {
+  --app-bg: rgba(211, 47, 47, 0.25);
+}
+
+.cad-app-container.theme-cny.theme-cny-light {
+  background: #ffffff;
+}
+
+.theme-cny .cad-sidebar {
+  background: #F8F3E6;
+  --text-primary: #F8F3E6;
+  --text-secondary: #F8F3E6;
+  --surface-recessed: rgba(28, 28, 28, 0.92);
+  --card-bg: #1C1C1C;
+  --border-main: rgba(212, 175, 55, 0.5);
+  --border-hover: #D32F2F;
+  --btn-hover-bg: #2E2E2E;
+  --accent: #D4AF37;
+  --accent-solid: #D32F2F;
+}
+
+.theme-cny .cad-toolbar {
+  border-bottom-color: rgba(212, 175, 55, 0.45);
+  --text-primary: #F8F3E6;
+  --text-secondary: #D4AF37;
+  --surface-recessed: rgba(18, 18, 18, 0.72);
+  --border-main: rgba(212, 175, 55, 0.35);
+  --border-hover: #D4AF37;
+  --btn-hover-bg: rgba(212, 175, 55, 0.16);
+  --accent: #D4AF37;
+  --accent-solid: #D32F2F;
+}
+
+.theme-cny .cad-toolbar select option {
+  background-color: #1C1C1C;
+  color: #F8F3E6;
+}
+
+.theme-cny .btn-toolbar.active {
+  background: #D32F2F;
+  color: #F8F3E6 !important;
+  border-color: #D4AF37;
+}
+
+@keyframes cnySway {
+  0%, 100% { transform: rotate(-1.6deg); }
+  50% { transform: rotate(1.6deg); }
+}
+
+@keyframes cnyEmberPulse {
+  0%, 100% { transform: scale(0.82); opacity: 0.72; }
+  50% { transform: scale(1.22); opacity: 1; }
+}
+
+@keyframes cnyCrackerPop {
+  0%, 82%, 100% { transform: translateY(0) scale(1); }
+  86% { transform: translateY(-1.5px) scale(1.04); }
+  92% { transform: translateY(0.8px) scale(0.98); }
+}
+
+@keyframes cnySparkBurst {
+  0% {
+    transform: translate(0, 0) scale(1);
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(var(--spark-dx, 12px), var(--spark-dy, 18px)) scale(0.2);
+    opacity: 0;
+  }
+}
+
+.cny-firecracker-sway {
+  transform-origin: top center;
+  animation: cnySway 4.2s ease-in-out infinite;
+}
+
+.cny-ember-pulse {
+  transform-origin: 38px 161px;
+  animation: cnyEmberPulse 0.65s ease-in-out infinite;
+}
+
+.cny-cracker-pop {
+  transform-origin: 37px 128px;
+  animation: cnyCrackerPop 2.4s ease-in-out infinite;
+}
+
+.cny-spark-particle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 9999px;
+  animation-name: cnySparkBurst;
+  animation-timing-function: ease-out;
+  animation-iteration-count: infinite;
+}
+
+/* 溫馨母親節配色 (主視窗: 典雅乾燥玫瑰 #B56576 / 左邊欄: 溫暖蜜桃橘 #F5C6A5 / 導覽列: 柔和鼠尾草綠 #8A9A86 / 點綴: 溫馨康乃馨 #F4989C) */
+.theme-mothersday {
+  --app-bg: #B56576;
+  --toolbar-bg: #8A9A86;
+  --sidebar-bg: #F5C6A5;
+  --card-bg: #8A9A86;
+  --surface-recessed: rgba(138, 154, 134, 0.94);
+  --border-main: rgba(245, 198, 165, 0.45);
+  --border-hover: #F4989C;
+  --text-primary: #FFFDFB;
+  --text-secondary: #F5C6A5;
+  --btn-hover-bg: #768872;
+  --accent: #F4989C;
+  --accent-solid: #B56576;
+}
+
+.theme-mothersday.theme-mothersday-light {
+  --app-bg: rgba(181, 101, 118, 0.25);
+}
+
+.cad-app-container.theme-mothersday.theme-mothersday-light {
+  background: #ffffff;
+}
+
+.theme-mothersday .cad-sidebar {
+  background: #F5C6A5;
+  --text-primary: #FFFDFB;
+  --text-secondary: #FFFDFB;
+  --surface-recessed: rgba(181, 101, 118, 0.92);
+  --card-bg: #B56576;
+  --border-main: rgba(181, 101, 118, 0.45);
+  --border-hover: #F4989C;
+  --btn-hover-bg: #768872;
+  --accent: #F4989C;
+  --accent-solid: #B56576;
+}
+
+.theme-mothersday .cad-toolbar {
+  border-bottom-color: rgba(181, 101, 118, 0.4);
+  --text-primary: #FFFDFB;
+  --text-secondary: #F5C6A5;
+  --surface-recessed: rgba(110, 125, 106, 0.72);
+  --border-main: rgba(255, 253, 251, 0.32);
+  --border-hover: #F5C6A5;
+  --btn-hover-bg: rgba(244, 152, 156, 0.24);
+  --accent: #F5C6A5;
+  --accent-solid: #B56576;
+}
+
+.theme-mothersday .cad-toolbar select option {
+  background-color: #8A9A86;
+  color: #FFFDFB;
+}
+
+.theme-mothersday .btn-toolbar.active {
+  background: #B56576;
+  color: #FFFDFB !important;
+  border-color: #F4989C;
+}
+
+/* 溫馨父親節配色 (主視窗: 深邃海軍藍 #1B365D / 左邊欄: 溫潤大地駝 #D8C3A5 / 導覽列: 沉穩松針綠 #2D4A3E / 點綴: 溫厚琥珀棕 #C37B40) */
+.theme-fathersday {
+  --app-bg: #1B365D;
+  --toolbar-bg: #2D4A3E;
+  --sidebar-bg: #D8C3A5;
+  --card-bg: #2D4A3E;
+  --surface-recessed: rgba(45, 74, 62, 0.94);
+  --border-main: rgba(216, 195, 165, 0.38);
+  --border-hover: #C37B40;
+  --text-primary: #F7F4EE;
+  --text-secondary: #D8C3A5;
+  --btn-hover-bg: #395D4E;
+  --accent: #C37B40;
+  --accent-solid: #1B365D;
+}
+
+.theme-fathersday.theme-fathersday-light {
+  --app-bg: rgba(27, 54, 93, 0.25);
+}
+
+.cad-app-container.theme-fathersday.theme-fathersday-light {
+  background: #ffffff;
+}
+
+.theme-fathersday .cad-sidebar {
+  background: #D8C3A5;
+  --text-primary: #F7F4EE;
+  --text-secondary: #F7F4EE;
+  --surface-recessed: rgba(45, 74, 62, 0.92);
+  --card-bg: #2D4A3E;
+  --border-main: rgba(27, 54, 93, 0.38);
+  --border-hover: #C37B40;
+  --btn-hover-bg: #395D4E;
+  --accent: #C37B40;
+  --accent-solid: #1B365D;
+}
+
+.theme-fathersday .cad-toolbar {
+  border-bottom-color: rgba(216, 195, 165, 0.3);
+  --text-primary: #F7F4EE;
+  --text-secondary: #D8C3A5;
+  --surface-recessed: rgba(27, 46, 38, 0.72);
+  --border-main: rgba(216, 195, 165, 0.28);
+  --border-hover: #C37B40;
+  --btn-hover-bg: rgba(195, 123, 64, 0.22);
+  --accent: #D8C3A5;
+  --accent-solid: #C37B40;
+}
+
+.theme-fathersday .cad-toolbar select option {
+  background-color: #2D4A3E;
+  color: #F7F4EE;
+}
+
+.theme-fathersday .btn-toolbar.active {
+  background: #C37B40;
+  color: #F7F4EE !important;
+  border-color: #D8C3A5;
+}
+
+/* 國慶日 / 光復節 / 元旦配色 (主視窗: 青天藍 #002884 / 左邊欄: 白日白 #FFFFFF / 導覽列: 滿地紅 #D9231D / 點綴: 慶典金 #D4AF37) */
+.theme-national {
+  --app-bg: #002884;
+  --toolbar-bg: #D9231D;
+  --sidebar-bg: #FFFFFF;
+  --card-bg: #002884;
+  --surface-recessed: rgba(0, 40, 132, 0.94);
+  --border-main: rgba(212, 175, 55, 0.48);
+  --border-hover: #D4AF37;
+  --text-primary: #FFFFFF;
+  --text-secondary: #D4AF37;
+  --btn-hover-bg: #B71C1C;
+  --accent: #D4AF37;
+  --accent-solid: #002884;
+}
+
+.theme-national.theme-national-light {
+  --app-bg: rgba(0, 40, 132, 0.25);
+}
+
+.cad-app-container.theme-national.theme-national-light {
+  background: #ffffff;
+}
+
+.theme-national .cad-sidebar {
+  background: #FFFFFF;
+  --text-primary: #FFFFFF;
+  --text-secondary: #FFFFFF;
+  --surface-recessed: rgba(0, 40, 132, 0.92);
+  --card-bg: #002884;
+  --border-main: rgba(0, 40, 132, 0.35);
+  --border-hover: #D9231D;
+  --btn-hover-bg: #B71C1C;
+  --accent: #D4AF37;
+  --accent-solid: #D9231D;
+}
+
+.theme-national .cad-toolbar {
+  border-bottom-color: rgba(212, 175, 55, 0.55);
+  --text-primary: #FFFFFF;
+  --text-secondary: #FFF4D4;
+  --surface-recessed: rgba(145, 20, 16, 0.72);
+  --border-main: rgba(255, 255, 255, 0.32);
+  --border-hover: #D4AF37;
+  --btn-hover-bg: rgba(255, 255, 255, 0.18);
+  --accent: #D4AF37;
+  --accent-solid: #002884;
+}
+
+.theme-national .cad-toolbar select option {
+  background-color: #D9231D;
+  color: #FFFFFF;
+}
+
+.theme-national .btn-toolbar.active {
+  background: #002884;
+  color: #FFFFFF !important;
+  border-color: #D4AF37;
 }
 
 * {

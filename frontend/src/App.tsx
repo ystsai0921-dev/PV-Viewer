@@ -14,11 +14,81 @@ const PdfWorkbenchModal = React.lazy(() =>
   import('./components/pdf/PdfWorkbenchModal').then((m) => ({ default: m.PdfWorkbenchModal }))
 );
 
+type FestiveMode = 'none' | 'christmas' | 'cny' | 'mothersday' | 'fathersday' | 'national';
+
 const isChristmasSeason = (now = new Date()): boolean => {
   const month = now.getMonth();
   const day = now.getDate();
   // 耶誕節 (12/25) 前兩周 (12/11) 至後一周 (1/1)
   return (month === 11 && day >= 11) || (month === 0 && day <= 1);
+};
+
+const getChineseNewYearDate = (year: number): Date | null => {
+  try {
+    const fmt = new Intl.DateTimeFormat('en-u-ca-chinese', { month: 'numeric', day: 'numeric' });
+    for (let m = 0; m < 2; m++) {
+      for (let d = 1; d <= 31; d++) {
+        const dt = new Date(year, m, d);
+        if (dt.getMonth() !== m) continue;
+        const parts = fmt.formatToParts(dt);
+        const cm = parts.find((p) => p.type === 'month')?.value;
+        const cd = parts.find((p) => p.type === 'day')?.value;
+        if (cm === '1' && cd === '1') return dt;
+      }
+    }
+  } catch {
+    // Fallback if Intl chinese calendar is unavailable
+  }
+  return null;
+};
+
+const isChineseNewYearSeason = (now = new Date()): boolean => {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const msPerDay = 86_400_000;
+  for (const yr of [now.getFullYear(), now.getFullYear() + 1]) {
+    const cny = getChineseNewYearDate(yr);
+    if (!cny) continue;
+    const diffDays = Math.round((today.getTime() - cny.getTime()) / msPerDay);
+    // 大年初一前兩周 (-14 天) 至後兩周 (+14 天)
+    if (diffDays >= -14 && diffDays <= 14) return true;
+  }
+  return false;
+};
+
+const isMothersDaySeason = (now = new Date()): boolean => {
+  const year = now.getFullYear();
+  const may1 = new Date(year, 4, 1);
+  const firstSunday = 1 + ((7 - may1.getDay()) % 7);
+  const mothersDay = new Date(year, 4, firstSunday + 7);
+  const today = new Date(year, now.getMonth(), now.getDate());
+  const diffDays = Math.round((today.getTime() - mothersDay.getTime()) / 86_400_000);
+  // 母親節 (五月第二個星期日) 前一周 (-7 天) 至當日 (0 天)
+  return diffDays >= -7 && diffDays <= 0;
+};
+
+const isFathersDaySeason = (now = new Date()): boolean => {
+  // 父親節 (8/8) 前一周 (8/1) 至當日 (8/8)
+  return now.getMonth() === 7 && now.getDate() >= 1 && now.getDate() <= 8;
+};
+
+const isNationalHolidaySeason = (now = new Date()): boolean => {
+  const month = now.getMonth();
+  const day = now.getDate();
+  // 國慶日 (10/10): 10/7 ~ 10/10；光復節 (10/25): 10/22 ~ 10/25
+  const isOctHoliday = month === 9 && ((day >= 7 && day <= 10) || (day >= 22 && day <= 25));
+  // 元旦 (1/1): 12/29 ~ 1/1
+  const isNewYearHoliday = (month === 11 && day >= 29) || (month === 0 && day === 1);
+  return isOctHoliday || isNewYearHoliday;
+};
+
+const getAutoFestiveMode = (now = new Date()): FestiveMode => {
+  // 元旦 (12/29~1/1) 與耶誕節 (12/11~1/1) 重疊時，以後者（元旦）為主
+  if (isNationalHolidaySeason(now)) return 'national';
+  if (isChristmasSeason(now)) return 'christmas';
+  if (isChineseNewYearSeason(now)) return 'cny';
+  if (isMothersDaySeason(now)) return 'mothersday';
+  if (isFathersDaySeason(now)) return 'fathersday';
+  return 'none';
 };
 
 export const App: React.FC = () => {
@@ -29,9 +99,9 @@ export const App: React.FC = () => {
   const [isGridOn, setIsGridOn] = useState(false);
   const [isOrtho, setIsOrtho] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const [isAutoChristmas, setIsAutoChristmas] = useState(() => isChristmasSeason());
-  const [christmasOverride, setChristmasOverride] = useState<boolean | null>(null);
-  const isChristmasTheme = christmasOverride !== null ? christmasOverride : isAutoChristmas;
+  const [autoFestiveMode, setAutoFestiveMode] = useState<FestiveMode>(() => getAutoFestiveMode());
+  const [festiveOverride, setFestiveOverride] = useState<FestiveMode | null>(null);
+  const activeFestiveMode: FestiveMode = festiveOverride !== null ? festiveOverride : autoFestiveMode;
   const [isSectionOn, setIsSectionOn] = useState(false);
   const [isMeasureOn, setIsMeasureOn] = useState(false);
   const [interactionMode, setInteractionMode] = useState<'select' | 'boxselect' | 'orbit' | 'pan' | 'zoomwindow' | 'printwindow'>('select');
@@ -136,14 +206,36 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setIsAutoChristmas(isChristmasSeason());
+      setAutoFestiveMode(getAutoFestiveMode());
     }, 60_000);
     return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
-    sceneManagerRef.current?.setTheme(isChristmasTheme ? 'christmas' : theme);
-  }, [isChristmasTheme, theme]);
+    const effectiveTheme =
+      activeFestiveMode === 'christmas'
+        ? theme === 'light'
+          ? 'christmas-light'
+          : 'christmas'
+        : activeFestiveMode === 'cny'
+          ? theme === 'light'
+            ? 'cny-light'
+            : 'cny'
+          : activeFestiveMode === 'mothersday'
+            ? theme === 'light'
+              ? 'mothersday-light'
+              : 'mothersday'
+            : activeFestiveMode === 'fathersday'
+              ? theme === 'light'
+                ? 'fathersday-light'
+                : 'fathersday'
+              : activeFestiveMode === 'national'
+                ? theme === 'light'
+                  ? 'national-light'
+                  : 'national'
+                : theme;
+    sceneManagerRef.current?.setTheme(effectiveTheme);
+  }, [activeFestiveMode, theme]);
 
   const handleToggleSection = () => {
     setIsSectionOn((prev) => !prev);
@@ -444,7 +536,29 @@ export const App: React.FC = () => {
   return (
     <div
       className={`cad-app-container ${
-        isChristmasTheme ? 'theme-christmas' : theme === 'light' ? 'theme-light' : ''
+        activeFestiveMode === 'christmas'
+          ? theme === 'light'
+            ? 'theme-christmas theme-christmas-light'
+            : 'theme-christmas'
+          : activeFestiveMode === 'cny'
+            ? theme === 'light'
+              ? 'theme-cny theme-cny-light'
+              : 'theme-cny'
+            : activeFestiveMode === 'mothersday'
+              ? theme === 'light'
+                ? 'theme-mothersday theme-mothersday-light'
+                : 'theme-mothersday'
+              : activeFestiveMode === 'fathersday'
+                ? theme === 'light'
+                  ? 'theme-fathersday theme-fathersday-light'
+                  : 'theme-fathersday'
+                : activeFestiveMode === 'national'
+                  ? theme === 'light'
+                    ? 'theme-national theme-national-light'
+                    : 'theme-national'
+                  : theme === 'light'
+                    ? 'theme-light'
+                    : ''
       }`}
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
@@ -515,9 +629,36 @@ export const App: React.FC = () => {
             onPrintWindowComplete={handlePrintWindowComplete}
             onModeExit={handleModeExit}
             sceneManagerRef={sceneManagerRef}
-            isChristmasTheme={isChristmasTheme}
+            festiveMode={activeFestiveMode}
             onToggleChristmasPreview={() =>
-              setChristmasOverride((prev) => !(prev ?? isAutoChristmas))
+              setFestiveOverride((prev) => {
+                const current = prev !== null ? prev : autoFestiveMode;
+                return current === 'christmas' ? 'none' : 'christmas';
+              })
+            }
+            onToggleCnyPreview={() =>
+              setFestiveOverride((prev) => {
+                const current = prev !== null ? prev : autoFestiveMode;
+                return current === 'cny' ? 'none' : 'cny';
+              })
+            }
+            onToggleMothersDayPreview={() =>
+              setFestiveOverride((prev) => {
+                const current = prev !== null ? prev : autoFestiveMode;
+                return current === 'mothersday' ? 'none' : 'mothersday';
+              })
+            }
+            onToggleFathersDayPreview={() =>
+              setFestiveOverride((prev) => {
+                const current = prev !== null ? prev : autoFestiveMode;
+                return current === 'fathersday' ? 'none' : 'fathersday';
+              })
+            }
+            onToggleNationalPreview={() =>
+              setFestiveOverride((prev) => {
+                const current = prev !== null ? prev : autoFestiveMode;
+                return current === 'national' ? 'none' : 'national';
+              })
             }
           />
         </div>
