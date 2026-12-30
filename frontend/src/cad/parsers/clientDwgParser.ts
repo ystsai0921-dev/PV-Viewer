@@ -24,7 +24,7 @@ import { parseDxfClientSide } from './clientDxfParser';
 
 const RAD_TO_DEG = 180 / Math.PI;
 
-export function isDwgBinaryHeader(bytes: Uint8Array): boolean {
+function isDwgBinaryHeader(bytes: Uint8Array): boolean {
   if (bytes.length < 6) return false;
   // Standard DWG magic bytes: "AC10xx" (e.g. AC1015, AC1018, AC1021, AC1024, AC1027, AC1032) or older AC1.x/MC0.0
   const head = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);

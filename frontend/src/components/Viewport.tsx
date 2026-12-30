@@ -3,11 +3,31 @@ import { CadSceneManager } from '../cad/renderer/CadSceneManager';
 import type { MeasureResult, MeasureHoverState } from '../cad/renderer/CadSceneManager';
 import type { CadModelData, SelectedCadObject } from '../types/cad';
 import { Loader2, Scissors, UploadCloud, FileText } from 'lucide-react';
-import { SnowfallOverlay } from './SnowfallOverlay';
-import { FirecrackerOverlay } from './FirecrackerOverlay';
-import { CarnationPetalsOverlay } from './CarnationPetalsOverlay';
-import { DendrobiumOverlay } from './DendrobiumOverlay';
-import { NationalFlagOverlay } from './NationalFlagOverlay';
+import {
+  FestiveOverlay,
+  type FestiveMode,
+  type ActiveFestiveMode
+} from './FestiveOverlay';
+
+interface FestiveMeta {
+  mode: ActiveFestiveMode;
+  animIcon: string;
+  animLabel: string;
+  previewIcon: string;
+  previewLabel: string;
+}
+
+const FESTIVE_META_LIST: FestiveMeta[] = [
+  { mode: 'christmas', animIcon: '⛄', animLabel: '飄雪動畫', previewIcon: '🎄', previewLabel: '質感耶誕配色' },
+  { mode: 'cny', animIcon: '🧨', animLabel: '鞭炮動畫', previewIcon: '🏮', previewLabel: '農曆新年配色' },
+  { mode: 'mothersday', animIcon: '🌸', animLabel: '康乃馨花瓣動畫', previewIcon: '💐', previewLabel: '母親節配色' },
+  { mode: 'fathersday', animIcon: '🌼', animLabel: '石斛蘭動畫', previewIcon: '👔', previewLabel: '父親節配色' },
+  { mode: 'national', animIcon: '🚩', animLabel: '國旗飄揚動畫', previewIcon: '🎆', previewLabel: '國慶/光復/元旦配色' }
+];
+
+const FESTIVE_META_MAP: Record<ActiveFestiveMode, FestiveMeta> = Object.fromEntries(
+  FESTIVE_META_LIST.map((item) => [item.mode, item])
+) as Record<ActiveFestiveMode, FestiveMeta>;
 
 interface ViewportProps {
   modelData: CadModelData | null;
@@ -29,12 +49,8 @@ interface ViewportProps {
   onPrintWindowComplete?: (rect: { left: number; top: number; width: number; height: number }) => void;
   onModeExit?: () => void;
   sceneManagerRef: React.MutableRefObject<CadSceneManager | null>;
-  festiveMode?: 'none' | 'christmas' | 'cny' | 'mothersday' | 'fathersday' | 'national';
-  onToggleChristmasPreview?: () => void;
-  onToggleCnyPreview?: () => void;
-  onToggleMothersDayPreview?: () => void;
-  onToggleFathersDayPreview?: () => void;
-  onToggleNationalPreview?: () => void;
+  festiveMode?: FestiveMode;
+  onToggleFestivePreview?: (mode: ActiveFestiveMode) => void;
 }
 
 export const Viewport: React.FC<ViewportProps> = ({
@@ -57,21 +73,26 @@ export const Viewport: React.FC<ViewportProps> = ({
   onModeExit,
   sceneManagerRef,
   festiveMode = 'none',
-  onToggleChristmasPreview,
-  onToggleCnyPreview,
-  onToggleMothersDayPreview,
-  onToggleFathersDayPreview,
-  onToggleNationalPreview
+  onToggleFestivePreview
 }) => {
   const canvasHostRef = useRef<HTMLDivElement>(null);
   const [sectionDist, setSectionDist] = useState(0);
   const [sectionAxis, setSectionAxis] = useState<'x' | 'y' | 'z'>('z');
   const [zoomRect, setZoomRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
-  const [isSnowOn, setIsSnowOn] = useState(true);
-  const [isFirecrackerOn, setIsFirecrackerOn] = useState(true);
-  const [isPetalsOn, setIsPetalsOn] = useState(true);
-  const [isOrchidOn, setIsOrchidOn] = useState(true);
-  const [isFlagOn, setIsFlagOn] = useState(true);
+  const [festiveAnimEnabled, setFestiveAnimEnabled] = useState<Record<ActiveFestiveMode, boolean>>({
+    christmas: true,
+    cny: true,
+    mothersday: true,
+    fathersday: true,
+    national: true
+  });
+  const isCurrentFestiveAnimOn = festiveMode !== 'none' && festiveAnimEnabled[festiveMode];
+  const hasLocalFestivePreview =
+    import.meta.env.VITE_LOCAL_CHRISTMAS_PREVIEW === 'true' ||
+    import.meta.env.VITE_LOCAL_CNY_PREVIEW === 'true' ||
+    import.meta.env.VITE_LOCAL_MOTHERSDAY_PREVIEW === 'true' ||
+    import.meta.env.VITE_LOCAL_FATHERSDAY_PREVIEW === 'true' ||
+    import.meta.env.VITE_LOCAL_NATIONAL_PREVIEW === 'true';
   const [selectBoxRect, setSelectBoxRect] = useState<{ left: number; top: number; width: number; height: number; crossing: boolean } | null>(null);
   const [printRect, setPrintRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const [measureHover, setMeasureHover] = useState<MeasureHoverState | null>(null);
@@ -481,11 +502,7 @@ export const Viewport: React.FC<ViewportProps> = ({
       )}
 
       {/* HUD Info Bottom-Left */}
-      <SnowfallOverlay enabled={festiveMode === 'christmas' && isSnowOn} />
-      <FirecrackerOverlay enabled={festiveMode === 'cny' && isFirecrackerOn} />
-      <CarnationPetalsOverlay enabled={festiveMode === 'mothersday' && isPetalsOn} />
-      <DendrobiumOverlay enabled={festiveMode === 'fathersday' && isOrchidOn} />
-      <NationalFlagOverlay enabled={festiveMode === 'national' && isFlagOn} />
+      <FestiveOverlay mode={festiveMode} enabled={isCurrentFestiveAnimOn} />
 
       <div className="absolute bottom-3 left-3 z-10 text-[11px] text-[var(--text-secondary)] pointer-events-none bg-[var(--surface-recessed)] px-2.5 py-1.5 rounded border border-[var(--border-main)] backdrop-blur-sm">
         <div>視角控制: <span className="text-[var(--text-primary)]">中鍵 Orbit ｜ Shift+中鍵 Pan ｜ 滾輪 Zoom</span></div>
@@ -505,152 +522,53 @@ export const Viewport: React.FC<ViewportProps> = ({
             </span>
           </div>
         )}
-        {festiveMode === 'christmas' && (
+        {festiveMode !== 'none' && (
           <button
             type="button"
-            onClick={() => setIsSnowOn((prev) => !prev)}
-            title={isSnowOn ? '關閉飄雪動畫' : '開啟飄雪動畫'}
-            aria-label="開啟或關閉飄雪動畫"
+            onClick={() =>
+              setFestiveAnimEnabled((prev) => ({ ...prev, [festiveMode]: !prev[festiveMode] }))
+            }
+            title={
+              isCurrentFestiveAnimOn
+                ? `關閉${FESTIVE_META_MAP[festiveMode].animLabel}`
+                : `開啟${FESTIVE_META_MAP[festiveMode].animLabel}`
+            }
+            aria-label={`開啟或關閉${FESTIVE_META_MAP[festiveMode].animLabel}`}
             className={`text-[11px] px-1.5 py-1 rounded border bg-[var(--surface-recessed)] backdrop-blur-sm cursor-pointer transition-all shrink-0 ${
-              isSnowOn
+              isCurrentFestiveAnimOn
                 ? 'border-[var(--border-hover)] opacity-100'
                 : 'border-[var(--border-main)] opacity-45 hover:opacity-90'
             }`}
           >
-            ⛄
+            {FESTIVE_META_MAP[festiveMode].animIcon}
           </button>
         )}
-        {festiveMode === 'cny' && (
-          <button
-            type="button"
-            onClick={() => setIsFirecrackerOn((prev) => !prev)}
-            title={isFirecrackerOn ? '關閉鞭炮動畫' : '開啟鞭炮動畫'}
-            aria-label="開啟或關閉鞭炮動畫"
-            className={`text-[11px] px-1.5 py-1 rounded border bg-[var(--surface-recessed)] backdrop-blur-sm cursor-pointer transition-all shrink-0 ${
-              isFirecrackerOn
-                ? 'border-[var(--border-hover)] opacity-100'
-                : 'border-[var(--border-main)] opacity-45 hover:opacity-90'
-            }`}
-          >
-            🧨
-          </button>
-        )}
-        {festiveMode === 'mothersday' && (
-          <button
-            type="button"
-            onClick={() => setIsPetalsOn((prev) => !prev)}
-            title={isPetalsOn ? '關閉康乃馨花瓣動畫' : '開啟康乃馨花瓣動畫'}
-            aria-label="開啟或關閉康乃馨花瓣動畫"
-            className={`text-[11px] px-1.5 py-1 rounded border bg-[var(--surface-recessed)] backdrop-blur-sm cursor-pointer transition-all shrink-0 ${
-              isPetalsOn
-                ? 'border-[var(--border-hover)] opacity-100'
-                : 'border-[var(--border-main)] opacity-45 hover:opacity-90'
-            }`}
-          >
-            🌸
-          </button>
-        )}
-        {festiveMode === 'fathersday' && (
-          <button
-            type="button"
-            onClick={() => setIsOrchidOn((prev) => !prev)}
-            title={isOrchidOn ? '關閉石斛蘭動畫' : '開啟石斛蘭動畫'}
-            aria-label="開啟或關閉石斛蘭動畫"
-            className={`text-[11px] px-1.5 py-1 rounded border bg-[var(--surface-recessed)] backdrop-blur-sm cursor-pointer transition-all shrink-0 ${
-              isOrchidOn
-                ? 'border-[var(--border-hover)] opacity-100'
-                : 'border-[var(--border-main)] opacity-45 hover:opacity-90'
-            }`}
-          >
-            🌼
-          </button>
-        )}
-        {festiveMode === 'national' && (
-          <button
-            type="button"
-            onClick={() => setIsFlagOn((prev) => !prev)}
-            title={isFlagOn ? '關閉國旗飄揚動畫' : '開啟國旗飄揚動畫'}
-            aria-label="開啟或關閉國旗飄揚動畫"
-            className={`text-[11px] px-1.5 py-1 rounded border bg-[var(--surface-recessed)] backdrop-blur-sm cursor-pointer transition-all shrink-0 ${
-              isFlagOn
-                ? 'border-[var(--border-hover)] opacity-100'
-                : 'border-[var(--border-main)] opacity-45 hover:opacity-90'
-            }`}
-          >
-            🚩
-          </button>
-        )}
-        {(import.meta.env.VITE_LOCAL_CHRISTMAS_PREVIEW === 'true' || import.meta.env.VITE_LOCAL_CNY_PREVIEW === 'true' || import.meta.env.VITE_LOCAL_MOTHERSDAY_PREVIEW === 'true' || import.meta.env.VITE_LOCAL_FATHERSDAY_PREVIEW === 'true' || import.meta.env.VITE_LOCAL_NATIONAL_PREVIEW === 'true') && (
+        {hasLocalFestivePreview && onToggleFestivePreview && (
           <>
-            {onToggleChristmasPreview && (
+            {FESTIVE_META_LIST.map((item) => (
               <button
+                key={item.mode}
                 type="button"
-                onClick={onToggleChristmasPreview}
-                title={festiveMode === 'christmas' ? '本機預覽：切回原版配色' : '本機預覽：切換質感耶誕配色'}
-                aria-label="本機切換質感耶誕配色"
+                onClick={() => onToggleFestivePreview(item.mode)}
+                title={
+                  festiveMode === item.mode
+                    ? '本機預覽：切回原版配色'
+                    : `本機預覽：切換${item.previewLabel}`
+                }
+                aria-label={`本機切換${item.previewLabel}`}
                 className={`text-[11px] px-1.5 py-1 rounded border border-[var(--border-main)] bg-[var(--surface-recessed)] backdrop-blur-sm cursor-pointer transition-opacity shrink-0 ${
-                  festiveMode === 'christmas' ? 'opacity-100 text-[var(--accent-solid)]' : 'opacity-30 hover:opacity-100 text-[var(--text-secondary)]'
+                  festiveMode === item.mode
+                    ? 'opacity-100 text-[var(--accent-solid)]'
+                    : 'opacity-30 hover:opacity-100 text-[var(--text-secondary)]'
                 }`}
               >
-                🎄
+                {item.previewIcon}
               </button>
-            )}
-            {onToggleCnyPreview && (
-              <button
-                type="button"
-                onClick={onToggleCnyPreview}
-                title={festiveMode === 'cny' ? '本機預覽：切回原版配色' : '本機預覽：切換農曆新年配色'}
-                aria-label="本機切換農曆新年配色"
-                className={`text-[11px] px-1.5 py-1 rounded border border-[var(--border-main)] bg-[var(--surface-recessed)] backdrop-blur-sm cursor-pointer transition-opacity shrink-0 ${
-                  festiveMode === 'cny' ? 'opacity-100 text-[var(--accent-solid)]' : 'opacity-30 hover:opacity-100 text-[var(--text-secondary)]'
-                }`}
-              >
-                🏮
-              </button>
-            )}
-            {onToggleMothersDayPreview && (
-              <button
-                type="button"
-                onClick={onToggleMothersDayPreview}
-                title={festiveMode === 'mothersday' ? '本機預覽：切回原版配色' : '本機預覽：切換母親節配色'}
-                aria-label="本機切換母親節配色"
-                className={`text-[11px] px-1.5 py-1 rounded border border-[var(--border-main)] bg-[var(--surface-recessed)] backdrop-blur-sm cursor-pointer transition-opacity shrink-0 ${
-                  festiveMode === 'mothersday' ? 'opacity-100 text-[var(--accent-solid)]' : 'opacity-30 hover:opacity-100 text-[var(--text-secondary)]'
-                }`}
-              >
-                💐
-              </button>
-            )}
-            {onToggleFathersDayPreview && (
-              <button
-                type="button"
-                onClick={onToggleFathersDayPreview}
-                title={festiveMode === 'fathersday' ? '本機預覽：切回原版配色' : '本機預覽：切換父親節配色'}
-                aria-label="本機切換父親節配色"
-                className={`text-[11px] px-1.5 py-1 rounded border border-[var(--border-main)] bg-[var(--surface-recessed)] backdrop-blur-sm cursor-pointer transition-opacity shrink-0 ${
-                  festiveMode === 'fathersday' ? 'opacity-100 text-[var(--accent-solid)]' : 'opacity-30 hover:opacity-100 text-[var(--text-secondary)]'
-                }`}
-              >
-                👔
-              </button>
-            )}
-            {onToggleNationalPreview && (
-              <button
-                type="button"
-                onClick={onToggleNationalPreview}
-                title={festiveMode === 'national' ? '本機預覽：切回原版配色' : '本機預覽：切換國慶/光復/元旦配色'}
-                aria-label="本機切換國慶光復元旦配色"
-                className={`text-[11px] px-1.5 py-1 rounded border border-[var(--border-main)] bg-[var(--surface-recessed)] backdrop-blur-sm cursor-pointer transition-opacity shrink-0 ${
-                  festiveMode === 'national' ? 'opacity-100 text-[var(--accent-solid)]' : 'opacity-30 hover:opacity-100 text-[var(--text-secondary)]'
-                }`}
-              >
-                🎆
-              </button>
-            )}
+            ))}
           </>
         )}
         <div className="text-[11px] text-[var(--text-secondary)] bg-[var(--surface-recessed)] px-2 py-1 rounded border border-[var(--border-main)] backdrop-blur-sm select-none pointer-events-none shrink-0">
-          v1.9
+          v2.0
         </div>
       </div>
     </div>

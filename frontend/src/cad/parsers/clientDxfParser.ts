@@ -40,7 +40,7 @@ function toInt(val: string, def = 0): number {
   return Number.isFinite(n) ? n : def;
 }
 
-export function decodeDxfBytes(raw: Uint8Array): string {
+function decodeDxfBytes(raw: Uint8Array): string {
   // Try UTF-8 strict first, then Big5 (Traditional Chinese CAD), GBK, Windows-1252
   const encodings = ['utf-8', 'big5', 'gbk', 'windows-1252'];
   for (const enc of encodings) {

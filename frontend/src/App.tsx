@@ -5,6 +5,7 @@ import { Viewport } from './components/Viewport';
 import { ContextMenu } from './components/ContextMenu';
 import { ExtensionModal } from './components/ExtensionModal';
 import { PrintModal, type PrintRatioMode, type PrintColorMode } from './components/PrintModal';
+import type { FestiveMode, ActiveFestiveMode } from './components/FestiveOverlay';
 import { CadSceneManager } from './cad/renderer/CadSceneManager';
 import type { MeasureResult } from './cad/renderer/CadSceneManager';
 import type { CadModelData, SelectedCadObject } from './types/cad';
@@ -13,8 +14,6 @@ import { parseCadFileClientSide } from './cad/parsers/cadParserRouter';
 const PdfWorkbenchModal = React.lazy(() =>
   import('./components/pdf/PdfWorkbenchModal').then((m) => ({ default: m.PdfWorkbenchModal }))
 );
-
-type FestiveMode = 'none' | 'christmas' | 'cny' | 'mothersday' | 'fathersday' | 'national';
 
 const isChristmasSeason = (now = new Date()): boolean => {
   const month = now.getMonth();
@@ -213,27 +212,11 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const effectiveTheme =
-      activeFestiveMode === 'christmas'
-        ? theme === 'light'
-          ? 'christmas-light'
-          : 'christmas'
-        : activeFestiveMode === 'cny'
-          ? theme === 'light'
-            ? 'cny-light'
-            : 'cny'
-          : activeFestiveMode === 'mothersday'
-            ? theme === 'light'
-              ? 'mothersday-light'
-              : 'mothersday'
-            : activeFestiveMode === 'fathersday'
-              ? theme === 'light'
-                ? 'fathersday-light'
-                : 'fathersday'
-              : activeFestiveMode === 'national'
-                ? theme === 'light'
-                  ? 'national-light'
-                  : 'national'
-                : theme;
+      activeFestiveMode === 'none'
+        ? theme
+        : theme === 'light'
+          ? (`${activeFestiveMode}-light` as const)
+          : activeFestiveMode;
     sceneManagerRef.current?.setTheme(effectiveTheme);
   }, [activeFestiveMode, theme]);
 
@@ -533,33 +516,25 @@ export const App: React.FC = () => {
     return sz < 1e-2 || sz / Math.max(sx, sy, 1) < 0.01;
   }, [modelData]);
 
+  const handleToggleFestivePreview = (mode: ActiveFestiveMode) => {
+    setFestiveOverride((prev) => {
+      const current = prev !== null ? prev : autoFestiveMode;
+      return current === mode ? 'none' : mode;
+    });
+  };
+
+  const themeClassName =
+    activeFestiveMode === 'none'
+      ? theme === 'light'
+        ? 'theme-light'
+        : ''
+      : theme === 'light'
+        ? `theme-${activeFestiveMode} theme-${activeFestiveMode}-light`
+        : `theme-${activeFestiveMode}`;
+
   return (
     <div
-      className={`cad-app-container ${
-        activeFestiveMode === 'christmas'
-          ? theme === 'light'
-            ? 'theme-christmas theme-christmas-light'
-            : 'theme-christmas'
-          : activeFestiveMode === 'cny'
-            ? theme === 'light'
-              ? 'theme-cny theme-cny-light'
-              : 'theme-cny'
-            : activeFestiveMode === 'mothersday'
-              ? theme === 'light'
-                ? 'theme-mothersday theme-mothersday-light'
-                : 'theme-mothersday'
-              : activeFestiveMode === 'fathersday'
-                ? theme === 'light'
-                  ? 'theme-fathersday theme-fathersday-light'
-                  : 'theme-fathersday'
-                : activeFestiveMode === 'national'
-                  ? theme === 'light'
-                    ? 'theme-national theme-national-light'
-                    : 'theme-national'
-                  : theme === 'light'
-                    ? 'theme-light'
-                    : ''
-      }`}
+      className={`cad-app-container ${themeClassName}`}
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
       onDragOver={handleDragOver}
@@ -630,36 +605,7 @@ export const App: React.FC = () => {
             onModeExit={handleModeExit}
             sceneManagerRef={sceneManagerRef}
             festiveMode={activeFestiveMode}
-            onToggleChristmasPreview={() =>
-              setFestiveOverride((prev) => {
-                const current = prev !== null ? prev : autoFestiveMode;
-                return current === 'christmas' ? 'none' : 'christmas';
-              })
-            }
-            onToggleCnyPreview={() =>
-              setFestiveOverride((prev) => {
-                const current = prev !== null ? prev : autoFestiveMode;
-                return current === 'cny' ? 'none' : 'cny';
-              })
-            }
-            onToggleMothersDayPreview={() =>
-              setFestiveOverride((prev) => {
-                const current = prev !== null ? prev : autoFestiveMode;
-                return current === 'mothersday' ? 'none' : 'mothersday';
-              })
-            }
-            onToggleFathersDayPreview={() =>
-              setFestiveOverride((prev) => {
-                const current = prev !== null ? prev : autoFestiveMode;
-                return current === 'fathersday' ? 'none' : 'fathersday';
-              })
-            }
-            onToggleNationalPreview={() =>
-              setFestiveOverride((prev) => {
-                const current = prev !== null ? prev : autoFestiveMode;
-                return current === 'national' ? 'none' : 'national';
-              })
-            }
+            onToggleFestivePreview={handleToggleFestivePreview}
           />
         </div>
       </div>

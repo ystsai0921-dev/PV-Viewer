@@ -122,7 +122,6 @@ export interface CadModelData {
   // 3D CAD & Mesh data (STEP / IGES / GLB / GLTF / STL)
   mesh3dData?: {
     mesh_format: 'glb' | 'gltf' | 'stl' | 'occt';
-    data_b64?: string;
     buffer?: ArrayBuffer;
     occtMeshes?: {
       name: string;

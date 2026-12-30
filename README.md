@@ -1,32 +1,32 @@
 # PV Viewer - Web CAD 圖檔檢視器
 
-專為工程圖檔設計的高效能 Web 版 CAD/CAM 檢視平台，支援 AutoCAD 家族與 SolidWorks 家族格式，具備插件化擴充架構，預留未來編輯與轉檔功能。
+專為工程圖檔設計的純前端離線 Web 版 CAD/CAM 檢視平台（WASM + WebGL），支援 AutoCAD、SolidWorks 與 3D 模型格式，並內建 PDF 提取、合併、編輯與壓縮工作台。
 
 ---
 
 ## 支援圖檔格式清單
 
 ### 1. AutoCAD 格式群
-* `.dwg` - AutoCAD 原生二進位圖面檔（支援後端轉換管線）
-* `.dxf` - Drawing Exchange Format（支援前端極速離線解析與後端深層解析）
-* `.dwf` - Design Web Format（支援 ZIP 容器解構與圖紙讀取）
-* `.dwfx` - XPS 架構的 DWF 格式
-* `.dws` - AutoCAD 圖面標準檔
-* `.dwt` - AutoCAD 圖面樣板檔
+* `.dwg` / `.dws` / `.dwt` - AutoCAD 原生二進位圖面檔（透過 LibreDWG WASM 純前端解析）
+* `.dxf` - Drawing Exchange Format（支援 ASCII 與二進位 DXF 極速離線解析）
+* `.dwf` / `.dwfx` - Autodesk Design Web Format / XPS 容器解構與圖紙預覽
 
 ### 2. SolidWorks 格式群
-* `.sldprt` - SolidWorks 零件檔（支援 OLE 複合文檔解析、內嵌預覽圖與 3D 鑲嵌網格）
-* `.sldasm` - SolidWorks 組件檔（支援裝配階層樹與部件檢視）
-* `.slddrw` - SolidWorks 工程圖檔（支援預覽圖紙與 2D 圖資）
+* `.sldprt` / `.sldasm` / `.slddrw` - SolidWorks 零件、組件與工程圖檔（支援 OLE2 複合文件解析與內嵌預覽圖）
+
+### 3. 3D 模型格式群
+* `.step` / `.stp` / `.iges` / `.igs` - 3D B-Rep 交換檔（透過 OpenCASCADE WASM 解析）
+* `.glb` / `.gltf` / `.stl` - 3D 網格模型（透過 Three.js 直接渲染）
+* `.skp` - SketchUp 模型（支援 SketchUp 3 至 2025+）
 
 ---
 
-## 滑鼠操作規範 (符合 AGENTS.md 規範)
+## 滑鼠操作規範
 
 | 滑鼠動作 | 對應操作 | 說明 |
 | :--- | :--- | :--- |
 | **左鍵單擊** | **點選物件 (Select Object)** | 射線拾取（Raycasting）選中圖元，高亮顯示，並於側邊欄展示物件屬性、座標與尺寸 |
-| **右鍵單擊** | **開啟擴充功能視窗** | 在滑鼠位置彈出擴充選單，提供聚焦物件、複製座標、剖切、圖檔轉檔與批註功能 |
+| **右鍵單擊** | **開啟擴充功能視窗** | 在滑鼠位置彈出擴充選單，提供聚焦物件、依圖層設色、剖切與圖檔轉檔功能 |
 | **中鍵拖曳** | **Orbit (旋轉視角)** | 繞中心目標旋轉 3D 視角 |
 | **Shift + 中鍵拖曳** | **Pan (平移視角)** | 沿目前螢幕視角平面進行平移 |
 | **滑鼠滾輪** | **Zoom (縮放視角)** | 放大或縮小視角 |
@@ -35,48 +35,23 @@
 
 ## 系統架構
 
-* **前端 (`/frontend`)**：
-  * **React 19 + TypeScript + Vite**
-  * **Three.js**：2D/3D WebGL 渲染視口，支援正交/透視投影切換、標準視角切換、3D 動態剖切截面
-  * **Tailwind CSS v4**：專業暗色系 CAD 工業介面
-  * **dxf-parser / JSZip**：純前端離線解析模組
-* **後端 (`/backend`)**：
-  * **Python FastAPI + Uvicorn**
-  * **ezdxf**：AutoCAD 圖層、實體、色彩索引（ACI）與幾何運算
-  * **olefile**：SolidWorks OLE Compound Document 解析器，抽取階層與內嵌資料流
-  * **trimesh & numpy**：3D 三角網格運算與法向量計算
+* **純前端離線架構 (`/frontend`)**：
+  * **React 19 + TypeScript + Vite 8 + Tailwind CSS v4**
+  * **Three.js**：2D/3D WebGL 渲染視口，支援正交/透視投影切換、標準視角、3D 動態剖切截面、鎖點量測與列印框選
+  * **WASM 解析引擎**：`@mlightcad/libredwg-web`（DWG）、`occt-import-js`（STEP/IGES）、`openskp`（SKP）、`cfb`（SolidWorks OLE2）、`jszip`（DWF）
+  * **PDF 工作台**：`pdf-lib` + `pdfjs-dist` + `jspdf`，支援 PDF 頁面提取、合併、標註編輯與智慧壓縮
 
 ---
 
 ## 快速啟動
 
 ### 方式一：一鍵啟動（推薦）
-雙擊專案根目錄的 `run_viewer.bat`，系統會自動在兩個命令視窗中啟動後端與前端，並自動開啟瀏覽器前往：
-* 前端網址：`http://localhost:5173`
-* 後端 API 文檔：`http://localhost:8000/docs`
+雙擊專案根目錄的 `run_viewer.bat`，系統會自動啟動前端開發伺服器並開啟瀏覽器：`http://localhost:5173`。
+若要停止服務，請執行 `stop_viewer.bat`。
 
 ### 方式二：手動啟動
-#### 1. 啟動後端 (Port 8000)
-```powershell
-cd "D:\Antigravity\PV Viewer\backend"
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-```
-
-#### 2. 啟動前端 (Port 5173)
 ```powershell
 cd "D:\Antigravity\PV Viewer\frontend"
+npm install
 npm run dev
 ```
-
----
-
-## 擴充與未來功能 (Extensibility)
-
-1. **圖檔轉檔中心 (Export Engine)**：
-   - 支援匯出為標準 DXF（AutoCAD R2010 標準）。
-   - 支援匯出為高畫質 2D 向量 SVG。
-   - 支援匯出結構化 JSON 與視口快照 PNG。
-2. **基本編輯與工程批註 (Editing & Markup)**：
-   - 支援新增圖面工程批註、公差檢核標籤與圖元位移/刪除擴充。
-3. **自訂外掛架構 (Plugin Registry)**：
-   - 預留外掛註冊生命週期，可動態擴充量測演算法、B-Rep 實體計算或 CAD 轉換驅動。

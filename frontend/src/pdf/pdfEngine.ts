@@ -1578,7 +1578,7 @@ type SavePickerWindow = Window & {
   }) => Promise<PdfWritableFileHandle>;
 };
 
-export function sanitizePdfFilename(rawFilename: string): string {
+function sanitizePdfFilename(rawFilename: string): string {
   const safeBase = rawFilename.trim().replace(/[<>:"/\\|?*]+/g, '_') || 'pv_viewer_merged';
   return safeBase.toLowerCase().endsWith('.pdf') ? safeBase : `${safeBase}.pdf`;
 }

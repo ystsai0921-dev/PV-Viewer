@@ -1,5 +1,4 @@
 samples/
-backend/
 *.bat
 *.ps1
 .git/
